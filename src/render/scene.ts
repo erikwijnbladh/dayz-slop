@@ -146,6 +146,7 @@ export class Renderer {
       if (car) {
         yaw = car.yaw
         look = -0.226
+        cam.position.set(car.x, car.y + 2.55, car.z)
       }
       const lens = chaseCamera(world, cam.position, yaw, look, v.open, v.cars, !!car)
       if (lens) cam.position.copy(lens)

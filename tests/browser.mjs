@@ -190,6 +190,37 @@ try {
   await pauseAndExit()
   console.log('Passed walking, searching, reloading, stance, double-click, map, save, resume and firing')
 
+  // Build a stash from the pack and move a stack in both directions. Use a
+  // serialized fixture to avoid hunting for randomized crafting loot in CI.
+  const camper = new Game(new World(), false, undefined, 111)
+  const builder = camper.join('solo', 'Scout')
+  Object.assign(builder.bag, { wood: 3, cloth: 1, water: 3 })
+  builder.pitch = -0.56
+  builder.age = 100
+  await page.evaluate(([k, g]) => localStorage.setItem(k, JSON.stringify(g)), [storage, camper.save()])
+  await click('solo')
+  await hud()
+  await hit('Tab')
+  await click('make-stash')
+  await hit('Tab')
+  await text('#interact', 'Wooden stash')
+  await shot('stash-ground')
+  await hit('e')
+  await text('#modal', 'Wooden stash')
+  await page.locator('[data-key="water"][data-source="pack"]').click()
+  await click('store-all')
+  await visible('.loot-list [data-key="water"]')
+  await noOverflow()
+  await shot('stash')
+  await hit('t')
+  await text('.loot-list', 'Nothing left')
+  await click('dismantle')
+  await text('#modal', 'Inventory')
+  await hit('Tab')
+  await pauseAndExit()
+  assert.equal((await save()).players[0].bag.water, 3)
+  console.log('Passed stash placement, storage, retrieval and dismantling')
+
   // Place a real serialized solo survivor at the point of death to exercise both
   // death screen routes, including closing the tab before respawning.
   const game = new Game(new World(), true, undefined, 555)

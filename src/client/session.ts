@@ -55,6 +55,9 @@ export class Solo implements Session {
     if (
       command.type === 'respawn' ||
       command.type === 'take' ||
+      command.type === 'store' ||
+      command.type === 'buildStash' ||
+      command.type === 'dismantle' ||
       command.type === 'drop' ||
       command.type === 'use'
     )

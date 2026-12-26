@@ -25,8 +25,8 @@ For a **single-file offline build**, run `npm run standalone` after `npm ci`. Op
 1. Walk north to the travel bag by the red sedan. Search **both**. The sedan has five spare rounds, a camp axe, a bandage and water. Reload before you reach the first houses.
 2. Crouch to stay quiet. A gunshot draws infected towards you. Shut doors behind you. Look for food at the market, medicine at the clinic and clean water at hand pumps.
 3. Watch health, blood, hydration, energy and warmth. Bandage bleeding, treat infection with antibiotics and dry off indoors. Carry a knife and cut two pieces of cloth into a bandage.
-4. Equip an axe and interact with a spruce to cut logs. Two logs and a matchbox make a campfire on open ground. Hunt deer and cook the venison.
-5. Open the map and select a radio log entry to put a marker on your compass. Green utility trucks take fuel cans. Brake before getting out.
+4. Equip an axe and interact with a spruce to cut logs. Two logs and a matchbox make a campfire on open ground. Hunt deer and cook the venison. Three logs and one cloth build a 35 kg stash. Open it with E and select gear from your pack to store. The stash survives death, and other players can loot it.
+5. Open the map and select a radio log entry to put a marker on your compass. Green utility trucks take fuel cans and seat two. Stop to pick up a passenger. Brake before getting out. If the driver disconnects, the passenger takes the wheel.
 
 You can keep exploring or attempt **The last relay**. Find the battery in the port warehouse at Havn Pier and the coil in Fort Kald's east barracks. Install both at Skarn and interact again to broadcast. Keep at least one survivor on foot within 45 metres for 45 seconds. The transmission attracts infected. Watch the sky for a relief crate and follow the smoke once it lands. Anyone on the server can take the supplies.
 

@@ -119,6 +119,7 @@ export class Town {
   private models = new Map<number, string>()
   bag: T.Group
   flame: T.Group
+  stash: T.Group
   boat: T.Group
   relief: Relief
   indicators: T.Mesh<T.BoxGeometry, T.MeshBasicMaterial>[] = []
@@ -170,6 +171,17 @@ export class Town {
       add(group, c)
     }
     this.bag = container(m, { model: 'bag', kind: 'home' })
+    const box = new Model(m)
+    box.box(0, 0.222, 0, 1.08, 0.46, 0.74, 0x927c51, 'wood')
+    box.box(0, 0.491, 0, 1.15, 0.115, 0.808, 0x697046, 'jacket')
+    for (const s of [-1, 1]) {
+      box.box(s * 0.35, 0.27, 0, 0.063, 0.563, 0.81, 0x34392c)
+      box.box(0.566 * s, 0.351, 0.023, 0.04, 0.127, 0.21, 0x33352e)
+      box.box(0, 0.296, s * 0.376, 0.137, 0.134, 0.036, 0x847554, 'metal')
+      box.box(0, 0.491, s * 0.409, 0.25, 0.043, 0.033, 0xdbc485)
+      for (let j = 0; j < 3; j++) box.box(0, 0.115 + j * 0.119, s * 0.373, 1.086, 0.011, 0.012, 0x403b2c)
+    }
+    this.stash = box.finish(false)
     const camp = new Model(m)
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * PI * 2
@@ -367,7 +379,8 @@ export class Town {
       let node = this.dynamic.get(obj.id)
       if (!node || kind !== this.models.get(obj.id)) {
         if (node) this.scene.remove(node)
-        node = 'model' in obj ? this.bag.clone() : this.flame.clone()
+        node =
+          kind === 'stash' ? this.stash.clone() : 'model' in obj ? this.bag.clone() : this.flame.clone()
         node.traverse((o) => (o.castShadow = false))
         this.scene.add(node)
         this.dynamic.set(obj.id, node)

@@ -74,8 +74,8 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
         h,
         3,
         cache.label,
-        itemKeys(cache.bag).length ? 'Search' : 'Empty',
-        0,
+        cache.model === 'stash' ? 'Open' : itemKeys(cache.bag).length ? 'Search' : 'Empty',
+        cache.model === 'stash' ? -0.2 : 0,
         0.76,
       )
     }
@@ -101,7 +101,15 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
       1.25,
       3.75,
       'Utility truck',
-      car.driver ? 'Occupied' : car.fuel < 1 ? 'Needs fuel' : 'Drive',
+      car.driver
+        ? car.passenger
+          ? 'Occupied'
+          : Math.abs(car.speed) > 3
+            ? 'Moving'
+            : 'Ride along'
+        : car.fuel < 1
+          ? 'Needs fuel'
+          : 'Drive',
       0,
       0.2,
     )

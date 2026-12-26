@@ -170,6 +170,7 @@ export class Hud {
       now = performance.now()
     const gun = p.gun,
       driving = p.car >= 0
+    const rider = driving && view.cars[p.car].passenger === p.id
     const scope = !!p.bag.scope && gun === 'rifle' && p.aim && !driving
     $('#optic').hidden = !scope
     $('#injury').style.opacity = String(
@@ -246,7 +247,7 @@ export class Hud {
       const car = view.cars[p.car]
       this.set(
         'weapon',
-        `<div class="ammo">${Math.round(Math.abs(car.speed) * 3.6)} <span>km/h</span></div><div class="gun-name">${icon('Fuel')} ${Math.round(car.fuel)}% · Utility truck</div>`,
+        `<div class="ammo">${Math.round(Math.abs(car.speed) * 3.6)} <span>km/h</span></div><div class="gun-name">${icon('Fuel')} ${Math.round(car.fuel)}% · ${rider ? 'Passenger' : 'Utility truck'}</div>`,
       )
     } else {
       const payload = isGun(gun)
@@ -271,9 +272,11 @@ export class Hud {
       'controls',
       !prefs.prompts || prefs.touch || p.aim
         ? ''
-        : driving
-          ? `<span>${key('W S')} Drive</span><span>${key('A D')} Steer</span>`
-          : `<span>${key('Tab')} Pack</span><span>${key('M')} Map</span><span>${key('R')} Reload</span><span>${key('Esc')} Menu</span>`,
+        : rider
+          ? '<span>Passenger seat</span>'
+          : driving
+            ? `<span>${key('W S')} Drive</span><span>${key('A D')} Steer</span>`
+            : `<span>${key('Tab')} Pack</span><span>${key('M')} Map</span><span>${key('R')} Reload</span><span>${key('Esc')} Menu</span>`,
     )
   }
 }

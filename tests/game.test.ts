@@ -431,3 +431,80 @@ test('shooting through a broadside deer neck hits the animal and yields raw meat
   assert.equal(game.caches.find((c) => c.model === 'stag')?.bag.raw, 2)
   assert.equal(p.kills, 0)
 })
+test('stashes accept loaded guns, reject overfilling, survive death and can be found by a different survivor', () => {
+  const { game, p, advance } = setup()
+  Object.assign(p.bag, { wood: 3, cloth: 1 })
+  game.command(p.id, { type: 'buildStash' })
+  const stash = game.caches.find((c) => c.model === 'stash')!
+  assert.ok(stash)
+  assert.ok(!p.bag.wood && !p.bag.cloth)
+  assert.equal(findTarget(w, game.view(p.id))?.label, 'Wooden stash')
+  const store = { type: 'store', id: stash.id, item: 'rifle' } as const
+  stash.bag.fuel = 14
+  game.command(p.id, store)
+  assert.equal(p.loaded.rifle, 3)
+  assert.equal(p.bag.rifle, 1)
+  delete stash.bag.fuel
+  game.command(p.id, store)
+  assert.deepEqual(stash.bag, { rifle: 1, rounds: 3 })
+  assert.equal(p.loaded.rifle, 0)
+  assert.equal(p.gun, 'hands')
+  game.command(p.id, { type: 'dismantle', id: stash.id })
+  assert.ok(game.caches.includes(stash))
+  p.blood = 0
+  advance(0.1)
+  assert.equal(p.hp, 0)
+  const loaded = new Game(w, false, JSON.parse(JSON.stringify(game.save())))
+  const q = loaded.join('two', 'Morgan')
+  q.bag = {}
+  Object.assign(q, w.at({ x: 0, z: 445 }))
+  loaded.command(q.id, { type: 'take', id: stash.id })
+  assert.ok(!q.bag.rifle)
+  Object.assign(q, w.at(offset(stash, 0, 0, -1.7)))
+  loaded.command(q.id, { type: 'take', id: stash.id })
+  assert.deepEqual(q.bag, { rifle: 1, rounds: 3 })
+  assert.ok(loaded.caches.some((c) => c.id === stash.id))
+  loaded.command(q.id, { type: 'dismantle', id: stash.id })
+  assert.ok(!loaded.caches.some((c) => c.id === stash.id))
+  assert.equal(loaded.caches.find((c) => c.label === 'Salvaged logs')?.bag.wood, 2)
+})
+test('only the driver steers and the passenger takes the wheel when the driver leaves', () => {
+  const { game, p, input, advance } = setup()
+  const car = game.cars[0]
+  const passenger = game.join('two', 'Elias'),
+    third = game.join('three', 'Ivar')
+  for (const [who, x] of [
+    [p, -1.86],
+    [passenger, 1.86],
+    [third, -2.61],
+  ] as const) {
+    Object.assign(who, w.at(offset(car, 0, x, 0)))
+    game.command(who.id, { type: 'interact', target: 'truck:0' })
+  }
+  assert.equal(car.driver, p.id)
+  assert.equal(car.passenger, passenger.id)
+  assert.equal(third.car, -1)
+  const next = game.inputs.get(passenger.id)!
+  next.forward = next.side = 1
+  advance(0.35)
+  assert.equal(car.speed, 0)
+  assert.equal(car.yaw, 0)
+  input.forward = 1
+  advance(1.7)
+  assert.ok(car.speed > 4)
+  assert.ok(distance(p, passenger) < 1)
+  assert.ok(distance(p, passenger) > 0.76)
+  assert.equal(p.yaw, 0)
+  game.command(passenger.id, { type: 'exitCar' })
+  assert.equal(passenger.car, car.id)
+  game.leave(p.id)
+  assert.equal(car.driver, passenger.id)
+  assert.equal(car.speed, 0)
+  assert.ok(!car.passenger)
+  next.side = 0
+  advance(1)
+  assert.ok(car.speed > 0)
+  game.leave(passenger.id)
+  assert.equal(car.driver, '')
+  assert.equal(car.speed, 0)
+})

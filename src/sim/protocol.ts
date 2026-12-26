@@ -70,7 +70,14 @@ export function parsePacket(raw: string): ClientPacket | null {
         case 'bandage':
         case 'light':
         case 'startFire':
+        case 'buildStash':
           return packet
+        case 'store':
+          return Number.isSafeInteger(c.id) && typeof c.item === 'string' && Object.hasOwn(items, c.item)
+            ? packet
+            : null
+        case 'dismantle':
+          return Number.isSafeInteger(c.id) ? packet : null
         case 'chat':
           return typeof c.message === 'string' && c.message.length <= 150 ? packet : null
         case 'interact':

@@ -1,6 +1,7 @@
 import { $, button, escapeText, icon, key } from './icons.ts'
 import type { Icon } from './icons.ts'
 import { frame } from './menu.ts'
+import { STASH_LIMIT } from '../sim/state.ts'
 import type { View, Player } from '../sim/state.ts'
 import { capacity, itemKeys, items, slots, weight } from '../sim/items.ts'
 import type { Item, Weapon } from '../sim/items.ts'
@@ -89,6 +90,7 @@ export class Inventory {
   render(v: View) {
     const p = v.player,
       c = v.caches.find((c) => c.id === this.container && distance(p, c) < 5.4)
+    const stash = c?.model === 'stash'
     const keys = itemKeys(p.bag),
       loot = c ? itemKeys(c.bag) : []
     const nearFire = v.fires.some((f) => distance(f, p) < 3.1)
@@ -96,6 +98,7 @@ export class Inventory {
     const sig = JSON.stringify([
       p.bag,
       p.gun,
+      c?.id,
       c?.bag,
       this.selected,
       this.source,
@@ -134,24 +137,28 @@ export class Inventory {
         : other
           ? button('take', 'Take', 'ArrowDown', 'primary') +
             (count > 1 ? button('take-one', 'Take one') : '')
-          : (items[k].group === 'Equipment'
-              ? ''
-              : button(
-                  'use',
-                  items[k].action,
-                  items[k].group === 'Weapon' ? 'Crosshair' : 'Check',
-                  'primary',
-                )) +
-            button('drop', 'Drop', 'ArrowDown') +
-            (count > 1 ? button('drop-all', 'Drop all') : '')
+          : stash
+            ? button('store', 'Store', 'Package', 'primary') +
+              (count > 1 ? button('store-all', 'Store all') : '')
+            : (items[k].group === 'Equipment'
+                ? ''
+                : button(
+                    'use',
+                    items[k].action,
+                    items[k].group === 'Weapon' ? 'Crosshair' : 'Check',
+                    'primary',
+                  )) +
+              button('drop', 'Drop', 'ArrowDown') +
+              (count > 1 ? button('drop-all', 'Drop all') : '')
     const recipes = [
       ['Bandage', '2 cloth + knife', 'make-cloth', (p.bag.cloth ?? 0) >= 2 && p.bag.knife],
       ['Campfire', '2 logs + matches', 'make-fire', (p.bag.wood ?? 0) >= 2 && p.bag.matches],
+      ['Wooden stash', '3 logs + 1 cloth', 'make-stash', (p.bag.wood ?? 0) >= 3 && p.bag.cloth],
       ['Cook venison', 'Raw meat + fire', 'make-meat', p.bag.raw && nearFire],
     ] as const
     frame(
-      c ? 'Search' : 'Inventory',
-      c ? 'Search' : 'Backpack',
+      stash ? 'Stash' : c ? 'Search' : 'Inventory',
+      stash ? 'Package' : c ? 'Search' : 'Backpack',
       `
       <div id="pack-stats">${vitals(p)}</div>
       <div class="pack-grid ${c ? 'searching' : ''}">
@@ -165,9 +172,10 @@ export class Inventory {
         ${
           c
             ? `
-          <div class="pack-title"><h4>${escapeText(c.label)}</h4></div>
+          <div class="pack-title"><h4>${escapeText(c.label)}</h4>${stash ? '<span>' + weight(c.bag).toFixed(1) + ' / ' + STASH_LIMIT + ' kg</span>' : ''}</div>
           <div class="pack-list loot-list">${loot.map((i) => tile(i, c.bag[i]!, other && k === i, false, 'cache')).join('') || '<p>Nothing left here.</p>'}</div>
-          ${loot.length ? button('take-all', 'Take all', 'Package', 'small-action', key('T')) : ''}
+          ${loot.length ? button('take-all', 'Take all', 'Package', 'small-action', key('T')) : stash ? button('dismantle', 'Dismantle empty stash', 'Wrench', 'small-action') : ''}
+          ${stash ? '<p class="note">Select gear on the left to store it. Anyone can open this stash.</p>' : ''}
         `
             : `<div class="pack-title"><h4>Fieldcraft</h4></div>
           <div class="recipes">${recipes.map(([name, req, id, ready]) => `<button class="item" data-action="${id}" ${ready ? '' : 'disabled'}>${icon('Wrench')}<span class="item-title">${name}<small>${req}</small></span>${icon('ChevronRight')}</button>`).join('')}</div>
@@ -189,7 +197,7 @@ export class Inventory {
       </div>
       <footer class="shortcut-bar"><span>${key('Tab')} Close</span>
       <span>${key('B')} Bandage</span>
-      <span class="opt">Double-click to ${other ? 'take' : 'use'}</span>
+      <span class="opt">Double-click to ${other ? 'take' : stash ? 'store' : 'use'}</span>
       ${k && slots.indexOf(k as Weapon) >= 0 ? '<span>Quick slot ' + key(String(slots.indexOf(k as Weapon) + 1)) + '</span>' : ''}
       </footer>
     `,

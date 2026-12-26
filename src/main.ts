@@ -386,13 +386,19 @@ function packAction(name: string, target: HTMLElement) {
     lastInspect = double ? undefined : { item: next, source, at }
     pack.source = source
     pack.selected = next
-    if (double) packAction(source === 'cache' ? 'take' : 'use', target)
+    const stash = session.view.caches.some((c) => c.id === pack.container && c.model === 'stash')
+    if (double) packAction(source === 'cache' ? 'take' : stash ? 'store' : 'use', target)
     else pack.render(session.view)
   } else if (name === 'make-fire') issue({ type: 'startFire' })
+  else if (name === 'make-stash') issue({ type: 'buildStash' })
+  else if (name === 'dismantle' && pack.container !== null)
+    issue({ type: 'dismantle', id: pack.container })
   else if (name === 'make-cloth') issue({ type: 'use', item: 'cloth' })
   else if (name === 'make-meat') issue({ type: 'use', item: 'raw' })
   else if (item) {
     if (name === 'use') issue({ type: 'use', item })
+    else if ((name === 'store' || name === 'store-all') && pack.container !== null)
+      issue({ type: 'store', id: pack.container, item, all: name === 'store-all' })
     else if (name === 'drop' || name === 'drop-all')
       issue({ type: 'drop', item, all: name === 'drop-all' })
     else if (

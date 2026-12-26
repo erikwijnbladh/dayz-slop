@@ -28,6 +28,7 @@ import {
   RELAY_SECONDS,
   RELAY_RADIUS,
   FLIGHT_SECONDS,
+  STASH_LIMIT,
 } from './state.ts'
 import type {
   Animal,
@@ -45,7 +46,7 @@ import type {
 } from './state.ts'
 import { creature, populate, sound, updateMob, separate } from './ai.ts'
 import type { Brain } from './ai.ts'
-import { inTruck } from './vehicles.ts'
+import { blockedByTruck, inTruck } from './vehicles.ts'
 import { drive, exitSpot, movePlayer } from './movement.ts'
 import { findTarget } from './interact.ts'
 
@@ -364,25 +365,79 @@ export class Game {
     if ((kind === 'cell' || kind === 'coil') && !c.bag[kind]) c.expires ||= this.time + 430
     if (!itemKeys(c.bag).length) {
       if (c.model === 'static') c.expires = this.time + 430
-      else this.caches = this.caches.filter((cache) => cache.id !== c.id)
+      else if (c.model !== 'stash') this.caches = this.caches.filter((cache) => cache.id !== c.id)
     }
     if (part) this.notice(p, part + ' recovered · Check the radio log on your map', 'radio')
     else this.notice(p, '+' + n + ' ' + (item ? items[item].name : 'supplies'), 'pickup')
   }
-  private drop(p: Player, key: Item, all = false) {
+  private buildStash(p: Player) {
+    if ((p.bag.wood ?? 0) < 3 || !p.bag.cloth) return this.notice(p, 'Requires three logs and one cloth')
+    const pos = this.world.at(offset(p, p.yaw, 0, 1.58))
+    if (
+      p.car >= 0 ||
+      p.swimming ||
+      p.jump > 0 ||
+      p.indoors ||
+      pos.y < 0.85 ||
+      Math.abs(pos.y - p.y) > 0.48 ||
+      this.world.inside(pos) ||
+      this.world.blocked(pos.x, pos.z, pos.y, 0.85, 1.24, this.open) ||
+      blockedByTruck(this.cars, pos, 0.86) ||
+      !this.world.clear(eyePosition(p), { ...pos, y: pos.y + 0.25 }, this.open, this.cars) ||
+      this.caches.some((c) => dist2(pos, c) < 2.1 ** 2) ||
+      this.fires.some((f) => dist2(pos, f) < 2.6 ** 2)
+    )
+      return this.notice(p, 'Find open, dry ground away from other supplies')
+    if (this.caches.filter((c) => c.model === 'stash').length >= 96)
+      return this.notice(p, 'Stash limit reached · Dismantle an empty stash')
+    change(p.bag, 'wood', -3)
+    change(p.bag, 'cloth', -1)
+    this.caches.push({
+      ...pos,
+      model: 'stash',
+      id: this.nextId++,
+      bag: {},
+      label: 'Wooden stash',
+      expires: 0,
+    })
+    this.notice(p, 'Stash built · Anyone can open it', 'pickup')
+  }
+  private nearbyStash(p: Player, id: number) {
+    const c = this.caches.find((c) => c.id === id && c.model === 'stash')
+    if (!c || findTarget(this.world, this.view(p.id), 'cache:' + id)?.key !== 'cache:' + id) return
+    return c
+  }
+  private dismantle(p: Player, id: number) {
+    const c = this.nearbyStash(p, id)
+    if (!c) return
+    if (itemKeys(c.bag).length) return this.notice(p, 'Empty the stash first')
+    this.caches = this.caches.filter((o) => o.id !== id)
+    this.dropBag(c, 'Salvaged logs', { wood: 2 }, 'parcel')
+    this.notice(p, 'Dismantled · Recover the logs from the ground')
+  }
+  private drop(p: Player, key: Item, all = false, store?: number) {
     if (!p.bag[key] || p.car >= 0) return
     const amount = all ? p.bag[key] : 1
     if (key === 'pack' && weight(p.bag) - items.pack.weight > 17) {
       this.notice(p, 'Lighten your pack first')
       return
     }
-    if (key === p.gun) this.equip(p, 'hands')
+    const stash = store !== undefined ? this.nearbyStash(p, store) : undefined
+    if (store !== undefined && !stash) return this.notice(p, 'Move closer to the stash')
     const bag: Bag = { [key]: amount }
-    if (isWeapon(key) && isGun(key)) {
-      change(bag, guns[key].ammo, p.loaded[key])
-      p.loaded[key] = 0
-    }
+    if (isWeapon(key) && isGun(key)) change(bag, guns[key].ammo, p.loaded[key])
+    // Capacity includes loaded rounds. Apply the transfer only once its
+    // destination is confirmed and the entire selection fits.
+    if (stash && weight(stash.bag) + weight(bag) > STASH_LIMIT + 0.0001)
+      return this.notice(p, 'Stash full')
+    if (key === p.gun) this.equip(p, 'hands')
+    if (isWeapon(key) && isGun(key)) p.loaded[key] = 0
     change(p.bag, key, -amount)
+    if (stash) {
+      for (const k of itemKeys(bag)) change(stash.bag, k, bag[k]!)
+      this.notice(p, 'Stored ' + amount + ' × ' + items[key].name, 'pickup')
+      return
+    }
     let pos = this.world.at(offset(p, p.yaw, 0, 1.05))
     if (!this.world.clear(eyePosition(p), { ...pos, y: pos.y + 0.25 }, this.open)) pos = this.world.at(p)
     this.dropBag(pos, items[key].name, bag, 'parcel')
@@ -482,12 +537,30 @@ export class Game {
     const dest = exitSpot(this.world, c, this.open, this.cars)
     if (!dest && !force) return this.notice(p, 'Both doors blocked')
     Object.assign(p, dest ?? this.world.freeSpot(c, this.rng, 6, this.open))
-    c.driver = ''
-    c.speed = 0
+    if (c.passenger === p.id) {
+      c.passenger = ''
+    } else if (c.driver === p.id) {
+      c.driver = c.passenger ?? ''
+      c.passenger = ''
+      c.speed = 0
+      if (c.driver) {
+        const next = this.players.get(c.driver)!
+        this.notice(next, 'You have the wheel · W / S drive', 'engine')
+        this.seat(next, c)
+      }
+    }
     p.car = -1
     p.moving = 0
     p.attack = 0.2
     this.emit({ kind: 'door', x: c.x, z: c.z, actor: p.id })
+  }
+  private seat(p: Player, c: Car) {
+    const seat = offset(c, c.yaw, c.driver === p.id ? -0.41 : 0.41, 0.21)
+    p.x = seat.x
+    p.z = seat.z
+    p.y = c.y - 0.14
+    p.yaw = c.yaw
+    p.moving = Math.abs(c.speed)
   }
   private activate(p: Player, key: string): void {
     if (p.car >= 0) return this.exit(p)
@@ -519,20 +592,28 @@ export class Game {
       }
     } else if (type === 'truck') {
       const c = this.cars[id]
-      if (c.driver) return this.notice(p, 'Driver seat occupied')
-      if (c.fuel < 1)
+      if (c.passenger) return this.notice(p, 'Both seats occupied')
+      if (Math.abs(c.speed) > 3) return this.notice(p, 'Wait for the truck to stop')
+      if (!c.driver && c.fuel < 1)
         return p.bag.fuel ? this.use(p, 'fuel') : this.notice(p, 'Find a fuel can in a shed or depot')
-      c.driver = p.id
+      if (c.driver) c.passenger = p.id
+      else c.driver = p.id
       p.car = c.id
       p.jump = 0
       p.vy = 0
       p.reloading = 0
       p.light = false
-      p.x = c.x
-      p.z = c.z
-      p.y = c.y
+      p.aim = false
+      p.swimming = false
+      this.seat(p, c)
       p.stance = 'stand'
-      this.notice(p, 'W / S throttle · A / D steer · E exit', 'engine')
+      this.notice(
+        p,
+        c.passenger === p.id
+          ? 'Passenger · E to exit at low speed'
+          : 'W / S throttle · A / D steer · E exit',
+        'engine',
+      )
     } else if (type === 'tree') {
       if (p.attack || p.stamina < 8) return
       const amount = fits(p.bag, 'wood', 1)
@@ -627,6 +708,15 @@ export class Game {
       case 'light':
         p.light = !p.light
         this.notice(p, p.light ? 'Light on' : 'Light off', 'light')
+        break
+      case 'store':
+        this.drop(p, c.item, c.all, c.id)
+        break
+      case 'dismantle':
+        this.dismantle(p, c.id)
+        break
+      case 'buildStash':
+        this.buildStash(p)
         break
       case 'drop':
         this.drop(p, c.item, c.all)
@@ -741,26 +831,37 @@ export class Game {
       if (input.fire && (p.gun === 'carbine' || !isGun(p.gun))) this.shoot(p)
       if (p.car >= 0) {
         const c = this.cars[p.car]
-        const pedestrians = Array.from(this.inputs.keys(), (key) => this.players.get(key)!).filter(
-          (other) => other.car < 0 && other.hp > 0,
-        )
-        const { impact, pedestrian } = drive(this.world, c, input, dt, this.open, this.cars, pedestrians)
-        if (pedestrian && impact > 4) {
-          const wasAlive = pedestrian.hp > 0
-          this.damage(pedestrian, impact * 4.8, p.name + ' · Utility truck', c, true)
-          if (wasAlive && pedestrian.hp <= 0) p.pvp++
-        }
-        p.x = c.x
-        p.y = c.y
-        p.z = c.z
-        p.yaw = c.yaw
-        p.moving = Math.abs(c.speed)
-        if (impact > 11) this.damage(p, (impact - 10) * 2.5, 'Vehicle crash', p, false)
-        if (p.hp <= 0) continue
-        if (p.moving > 4) {
-          for (const m of this.mobs) if (m.hp > 0 && inTruck(c, m, 0.28)) this.woundMob(m, p, 125)
-          if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2))
-            sound(this.mobs, c, 58, this.time)
+        if (c.driver === p.id) {
+          const pedestrians = Array.from(this.inputs.keys(), (key) => this.players.get(key)!).filter(
+            (other) => other.car < 0 && other.hp > 0,
+          )
+          const { impact, pedestrian } = drive(
+            this.world,
+            c,
+            input,
+            dt,
+            this.open,
+            this.cars,
+            pedestrians,
+          )
+          if (pedestrian && impact > 4) {
+            const wasAlive = pedestrian.hp > 0
+            this.damage(pedestrian, impact * 4.8, p.name + ' · Utility truck', c, true)
+            if (wasAlive && pedestrian.hp <= 0) p.pvp++
+          }
+          this.seat(p, c)
+          if (c.passenger) {
+            const rider = this.players.get(c.passenger)!
+            this.seat(rider, c)
+            if (impact > 11) this.damage(rider, (impact - 10) * 2.5, 'Vehicle crash', p, false)
+          }
+          if (impact > 11) this.damage(p, (impact - 10) * 2.5, 'Vehicle crash', p, false)
+          if (p.hp <= 0) continue
+          if (p.moving > 4) {
+            for (const m of this.mobs) if (m.hp > 0 && inTruck(c, m, 0.28)) this.woundMob(m, p, 125)
+            if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2))
+              sound(this.mobs, c, 58, this.time)
+          }
         }
       } else movePlayer(this.world, p, input, dt, this.open, this.cars)
       this.vitals(p, dt, rain, air)

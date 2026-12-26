@@ -8,6 +8,7 @@ export const MAX_PLAYERS = 12
 export const RELAY_SECONDS = 45
 export const RELAY_RADIUS = 45
 export const FLIGHT_SECONDS = 22
+export const STASH_LIMIT = 35
 export type Stance = 'stand' | 'crouch' | 'prone'
 export interface Control {
   forward: number
@@ -25,9 +26,22 @@ export function idle(yaw = 0, pitch = -0.105): Control {
 }
 export type Command =
   | { type: 'equip'; weapon: Weapon }
-  | { type: 'reload' | 'jump' | 'light' | 'respawn' | 'fire' | 'startFire' | 'bandage' | 'exitCar' }
+  | {
+      type:
+        | 'reload'
+        | 'jump'
+        | 'light'
+        | 'respawn'
+        | 'fire'
+        | 'startFire'
+        | 'buildStash'
+        | 'bandage'
+        | 'exitCar'
+    }
   | { type: 'drop' | 'use'; item: Item; all?: boolean }
   | { type: 'take'; id: number; item?: Item; one?: boolean }
+  | { type: 'store'; id: number; item: Item; all?: boolean }
+  | { type: 'dismantle'; id: number }
   | { type: 'interact'; target: string }
   | { type: 'chat'; message: string }
 
@@ -161,12 +175,13 @@ export interface Cache extends Vec {
   bag: Bag
   label: string
   expires: number
-  model: 'corpse' | 'parcel' | 'stag' | 'airdrop' | 'static'
+  model: 'corpse' | 'parcel' | 'stag' | 'airdrop' | 'static' | 'stash'
   lands?: number
 }
 export interface Car extends Vec {
   id: number
   driver: string
+  passenger?: string
   yaw: number
   speed: number
   fuel: number

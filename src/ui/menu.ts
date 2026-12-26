@@ -242,9 +242,9 @@ export function guide() {
       <h4>Noise and wounds</h4>
       <p>Crouch to slip past infected. Shots attract them, and running gives you away. Stop bleeding with a bandage, treat infection with antibiotics and keep fed, warm and hydrated to recover.</p>
       <h4>On the road</h4>
-      <p>Green utility trucks can be driven. Press E near one, use W and S for throttle and braking, A and D to steer. Slow down before exiting. Use a fuel can from your pack beside the truck.</p>
+      <p>Green utility trucks seat two. A second survivor can ride along when stopped. Press E near one, use W and S for throttle and braking, A and D to steer. Slow down before exiting. Use a fuel can from your pack beside the truck.</p>
       <h4>Fieldcraft</h4>
-      <p>With an axe equipped, press E at a tree for logs. Combine two logs and matches outside for a fire. Cook raw venison nearby. A knife and two pieces of cloth make a bandage.</p>
+      <p>With an axe equipped, press E at a tree for logs. Combine two logs and matches outside for a fire. Cook raw venison nearby. A knife and two pieces of cloth make a bandage. Build a 35 kg stash with three logs and one cloth. It survives death and anyone can open it.</p>
       <h4>The last relay</h4>
       <p>Find the battery in the port warehouse and the tuning coil in the fort barracks. Install both at Skarn. Stay on foot within 45 m for 45 seconds. Watch for a parachute above the drop zone. Anyone can loot the relief supplies.</p>
       <h4>Saving</h4>
