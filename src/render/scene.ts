@@ -139,7 +139,7 @@ export class Renderer {
       light = climate(v.time)
     const car = p.car >= 0 ? v.cars[p.car] : null
     const cab = !!car && this.inside
-    let third = car ? !cab : (cfg.third && !p.aim) || p.hp <= 0 || !!p.waving || !!p.cast
+    let third = car ? !cab : (cfg.third && !p.aim) || p.hp <= 0 || !!p.cast
     const lean = this.software && cfg.quality !== 'high'
     const far = cfg.quality === 'low' ? 164 : cfg.quality === 'medium' ? (lean ? 202 : 253) : 325
     this.town.update(v, dt, this.mats, far, cab)

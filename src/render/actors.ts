@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Model, HALF, PI, paintSurface } from './geometry.ts'
 import type { Materials } from './geometry.ts'
 import { weapon } from './arms.ts'
+import { punch, greeting } from './gesture.ts'
 import { Distant } from './distant.ts'
 import { bearing, clamp, deltaAngle, dist2 } from '../sim/math.ts'
 import { armbands, isArmband } from '../sim/state.ts'
@@ -426,9 +427,17 @@ export class Actors {
           arm.joint.rotation.x = 0.63 + Math.sin(phase) * 0.22
           leg.root.rotation.x = 0.11 + Math.sin(phase) * 0.31
         } else if (e.waving && !dead && i === 0) {
-          const amount = clamp(Math.min(e.waving, 2.2 - e.waving) * 4)
+          const amount = greeting(e)
           arm.root.rotation.set(0.16 * amount, 0, -1.89 * amount)
           arm.joint.rotation.set(0.17, 0, (-1.26 + Math.sin(e.waving * 10) * 0.39) * amount)
+        } else if (!armed && !dead && !prone) {
+          const jab = punch(e, i === 0)
+          arm.root.rotation.set(
+            0.59 + jab * 1.14 - angle * 0.12,
+            side * (0.21 + jab * 0.087),
+            side * (0.17 - jab * 0.14),
+          )
+          arm.joint.rotation.set(1.86 - jab * 1.78, 0, -side * 0.19)
         }
       }
     }

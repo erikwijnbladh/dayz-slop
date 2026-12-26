@@ -4,6 +4,7 @@ import type { Materials, XYZ } from './geometry.ts'
 import type { Weapon } from '../sim/items.ts'
 import { guns, isGun } from '../sim/items.ts'
 import type { Message, View } from '../sim/state.ts'
+import { Gestures, greeting } from './gesture.ts'
 import { clamp, mix } from '../sim/math.ts'
 
 const steel = 0x535550,
@@ -242,8 +243,7 @@ function gloves(m: Materials, gun: Weapon) {
   const glove = 0x473e32,
     pad = 0x282924
   const support = gun === 'rifle' || gun === 'carbine'
-  const unarmed = gun === 'hands'
-  const right = unarmed ? 0.04 : 0.036
+  const right = 0.036
   sleeve(a, [0.24, -0.34, 0.28], [right, -0.089, 0.061])
   a.ellipse(right, -0.052, 0.026, 0.049, 0.069, 0.056, glove, 'grip', [0.33, 0.16, 0.03])
   a.ellipse(0.052, -0.05, 0.034, 0.033, 0.047, 0.043, pad, 'rubber')
@@ -275,11 +275,6 @@ function gloves(m: Materials, gun: Weapon) {
     sleeve(a, [-0.36, -0.31, 0.1], [-0.066, -0.114, 0.011])
     a.ellipse(-0.038, -0.079, -0.014, 0.061, 0.061, 0.054, glove, 'grip')
     a.pipe([-0.072, -0.084, -0.016], [-0.027, -0.006, -0.079], 0.014, pad, 'rubber')
-  } else if (unarmed) {
-    sleeve(a, [-0.43, -0.29, 0.21], [-0.346, -0.106, 0])
-    a.ellipse(-0.331, -0.04, -0.032, 0.053, 0.066, 0.059, glove, 'grip')
-    for (let i = 0; i < 4; i++)
-      a.ellipse(-0.36 + i * 0.021, -0.017, -0.062, 0.018, 0.037, 0.028, pad, 'grip')
   }
   return a.finish(false)
 }
@@ -293,6 +288,7 @@ export class FirstPerson {
   sun = new T.DirectionalLight(0xffeed9, 2.38)
   cache = new Map<string, T.Group>()
   current = ''
+  gestures?: Gestures
   kick = 0
   swing = 0
   draw = 0
@@ -333,13 +329,15 @@ export class FirstPerson {
     const shoot = isGun(type)
     if (this.current !== key) {
       for (const entry of this.cache.values()) entry.visible = false
-      if (!this.cache.has(key)) {
+      if (type !== 'hands' && !this.cache.has(key)) {
         const node = weapon(this.m, type, !!scoped)
         node.add(gloves(this.m, type))
         this.group.add(node)
         this.cache.set(key, node)
       }
-      this.cache.get(key)!.visible = true
+      if (type !== 'hands') this.cache.get(key)!.visible = true
+      this.group.visible = type !== 'hands'
+      this.swing = 0
       this.draw = this.current ? 1 : 0
       this.current = key
     }
@@ -353,13 +351,18 @@ export class FirstPerson {
     const long = type === 'rifle' || type === 'carbine'
     const free = type === 'hands'
     const sight = type === 'carbine' ? 0.119 : type === 'pistol' ? 0.059 : 0.062
+    const salute = greeting(p)
     const activeAim = shoot ? aim : 0
     const reload = isGun(type) && p.reloading ? Math.sin(PI * (p.reloading / guns[type].reload)) : 0
     const swing = Math.sin(PI * this.swing)
     const walk = bob * motion * (1 - activeAim * 0.95)
-    const x =
-      (long ? 0.206 : type === 'pistol' ? 0.131 : free ? 0.143 : 0.263) * clamp(wide * 0.72, 0.57, 1)
-    const y = long ? -0.184 : type === 'pistol' ? -0.168 : free ? -0.106 : -0.162
+    if ((free || salute) && !this.gestures) {
+      this.gestures = new Gestures(this.m)
+      this.scene.add(this.gestures.root)
+    }
+    this.gestures?.update(p, wide, walk, step, v.time, motion, this.draw)
+    const x = (long ? 0.206 : type === 'pistol' ? 0.131 : 0.263) * clamp(wide * 0.72, 0.57, 1)
+    const y = long ? -0.184 : type === 'pistol' ? -0.168 : -0.162
     const z = long ? -0.314 : type === 'pistol' ? -0.418 : -0.524
     const bobX =
       (Math.cos(step) * 0.011 * walk + Math.sin(v.time * 1.6) * 0.0028 * motion) * (1 - activeAim)
@@ -370,6 +373,7 @@ export class FirstPerson {
       mix(y, -sight, activeAim) +
         bobY -
         this.draw * 0.34 -
+        salute * 0.23 -
         reload * 0.105 -
         (sprint ? 0.043 : 0) +
         this.kick * 0.011 +
@@ -381,6 +385,7 @@ export class FirstPerson {
         reload * 0.18 +
         this.kick * 0.137 -
         this.draw * 0.78 -
+        salute * 0.5 -
         swing * 0.96,
       mix(long ? 0.145 : 0.135, 0, activeAim) + (sprint ? 0.38 : 0) + swing * 0.61,
       0.027 * (1 - activeAim) +

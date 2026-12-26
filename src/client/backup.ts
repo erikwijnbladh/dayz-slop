@@ -32,6 +32,7 @@ const survivor = v.strictObject({
   name: text,
   band: v.optional(v.custom<Armband>(isArmband)),
   waving: v.optional(range(0, 4)),
+  leftJab: v.optional(flag),
   cast: v.optional(v.strictObject({ ...point, bite: clock })),
   yaw: range(-100, 100),
   pitch: range(-2, 2),

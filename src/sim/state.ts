@@ -71,6 +71,7 @@ export interface Survivor extends Vec {
   band?: Armband
   swimming: boolean
   waving?: number
+  leftJab?: boolean
   cast?: Cast
   yaw: number
   pitch: number
@@ -168,6 +169,7 @@ export function publicPlayer({
   name,
   band,
   waving,
+  leftJab,
   cast,
   swimming,
   bleed,
@@ -192,6 +194,7 @@ export function publicPlayer({
     name,
     band,
     waving,
+    leftJab,
     cast,
     swimming,
     vest: !!bag.armor,

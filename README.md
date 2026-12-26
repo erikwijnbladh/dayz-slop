@@ -20,13 +20,15 @@ Open [localhost on port 3000](http://localhost:3000). Choose **Play solo** to st
 
 For a **single-file offline build**, run `npm run standalone` after `npm ci`. Open `portable/Greyhaven.html` in a browser that allows local HTML files. Audio, textures, fonts and the renderer are embedded. Saves depend on browser storage, so keep the file in the same folder and use the same browser profile. If local documents are blocked, run the server above.
 
+![Starting Hardcore at South Quay with a shore bag beside the boat](docs/south-quay.jpg)
+
 ### Take a solo world with you
 
 Choose **Save & exit** from the pause menu. On the title screen, use the disk icon at the top right to open **Solo saves**. Select **Download** to save the survivor and island as a JSON file. In another browser or the offline copy, select **Choose file**, compare the two worlds and confirm the restore. Download your current world first if you want to keep both. Save files leave out your settings and multiplayer reconnect token.
 
 ## Your first five minutes
 
-1. If you start on a beach, search the bag by the boat for a knife, cloth and water. Look for an inland sign pointing towards a settlement. If you start on the road, walk north to the travel bag by the red sedan. Search **both**. The sedan has five spare rounds, a camp axe, a bandage and water. Reload before you reach the first houses.
+1. If you start on a beach, press **E** by the bag beside the boat. Press **T** to take the knife, cloth and water. Close the pack and press **5** to equip the knife. Look for an inland sign pointing towards a settlement. If you start on the road, walk north to the travel bag by the red sedan. Search **both**. The sedan has five spare rounds, a camp axe, a bandage and water. Reload before you reach the first houses.
 2. Crouch to stay quiet. A gunshot draws infected towards you. Listen for approaching footsteps, splashes and truck engines. Shut doors behind you to muffle the sound. Look for food at the market, medicine at the clinic and clean water at hand pumps. Keep empty bottles and press **E** at a pump to refill as many as you can carry.
 3. Watch health, blood, hydration, energy and warmth. Bandage bleeding, treat infection with antibiotics and dry off indoors. Carry a knife and cut two pieces of cloth into a bandage.
 4. Equip an axe and interact with a spruce to cut logs. Two logs and a matchbox make a campfire on open ground. Hunt deer and cook the venison. Three logs and one cloth build a 35 kg stash. Open it with E and select gear from your pack to store. The stash survives death, and other players can loot it.
@@ -34,7 +36,7 @@ Choose **Save & exit** from the pause menu. On the title screen, use the disk ic
 
 ## Living on the coast
 
-There are no rounds, shrinking play area or last survivor win condition. Fish from the shore or Havn Pier with a rod from a lodge, or craft one from a log and a piece of cloth. Stand still facing open water and press **E** to cast. Wait until the float dips and press **E** again to reel in. Grill the catch at a campfire. Hunters can use the same fire to cook venison.
+Survival is open-ended. There are no rounds, shrinking boundaries or last-player-standing victories. Fish from the shore or Havn Pier with a rod from a lodge, or craft one from a log and a piece of cloth. Stand still facing open water and press **E** to cast. Wait until the float dips and press **E** again to reel in. Grill the catch at a campfire. Hunters can use the same fire to cook venison.
 
 Press **M** and open **My notes** to label up to eight places. Choose a spot on the map, or clear the pin to mark your current location. Select a note to follow it on the compass. Solo notes and your active waypoint travel in your backup. In multiplayer, each survivor's notes stay in that browser and are never sent to other players.
 

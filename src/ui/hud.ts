@@ -176,6 +176,11 @@ export class Hud {
     const gun = p.gun,
       driving = p.car >= 0
     const rider = driving && view.cars[p.car].passenger === p.id
+    const canAttack = !driving && !p.swimming && !p.cast
+    if (prefs.touch) {
+      $('.reload-tap').hidden = !canAttack || !isGun(gun)
+      $('.fire-hold').hidden = !canAttack
+    }
     const scope = !!p.bag.scope && gun === 'rifle' && p.aim && !driving
     $('#optic').hidden = !scope
     $('#injury').style.opacity = String(
@@ -283,10 +288,21 @@ export class Hud {
           `<div class="gun-name">${gun === 'hands' ? icon('Hand') : itemIcon(gun)} ${weaponName(gun)}</div>`,
       )
     }
+    const attack = isGun(gun) ? 'fire' : gun === 'hands' ? 'punch' : 'strike'
     this.set(
       'instruction',
-      !prefs.touch && freeLook && prefs.prompts ? '<span>Drag to look · Click to fire</span>' : '',
+      !prefs.touch && freeLook && prefs.prompts
+        ? `<span>Drag to look${canAttack ? ' · Click to ' + attack : ''}</span>`
+        : '',
     )
+    const hintKey =
+      p.bleed && (p.bag.bandage || p.bag.medkit)
+        ? key('B') + ' Bandage'
+        : p.swimming
+          ? key('V') + ' Camera'
+          : isGun(gun)
+            ? key('R') + ' Reload'
+            : key('LMB') + (gun === 'hands' ? ' Punch' : ' Strike')
     this.set(
       'controls',
       !prefs.prompts || prefs.touch || p.aim || !!p.cast
@@ -295,7 +311,7 @@ export class Hud {
           ? `<span>Passenger seat</span><span>${key('V')} Camera</span>`
           : driving
             ? `<span>${key('W S')} Drive</span><span>${key('A D')} Steer</span><span>${key('V')} Camera</span><span>${key('F')} Lights</span>`
-            : `<span>${key('Tab')} Pack</span><span>${key('M')} Map</span><span>${key('R')} Reload</span><span>${key('Esc')} Menu</span>`,
+            : `<span>${key('Tab')} Pack</span><span>${key('M')} Map</span><span>${hintKey}</span><span>${key('Esc')} Menu</span>`,
     )
   }
 }

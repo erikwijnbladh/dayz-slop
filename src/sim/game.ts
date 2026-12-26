@@ -331,11 +331,13 @@ export class Game {
       p.attack = w.delay
     } else if (hand) {
       if (p.stamina < 6) {
+        delete p.leftJab
         this.notice(p, 'Too tired to swing')
         p.attack = 0.29
         return
       }
       p.attack = hand.delay
+      if (gun === 'hands') p.leftJab = !p.leftJab
       p.stamina -= 6
       sound(this.mobs, p, 5, this.time)
     }
@@ -380,6 +382,7 @@ export class Game {
     if (!isWeapon(weapon) || (weapon !== 'hands' && !p.bag[weapon])) return
     delete p.cast
     if (p.gun !== weapon) {
+      delete p.leftJab
       p.reloading = 0
       p.attack = Math.max(0.31, p.attack)
       p.gun = weapon
@@ -685,6 +688,7 @@ export class Game {
     p.car = -1
     p.light = false
     p.moving = 0
+    delete p.leftJab
     p.attack = 0.2
     this.emit({ kind: 'door', x: c.x, z: c.z, actor: p.id })
   }
