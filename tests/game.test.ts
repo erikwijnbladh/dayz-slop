@@ -547,3 +547,48 @@ test('using a relay component in a parked truck never ejects the driver', () => 
   assert.equal(p.bag.cell, 1)
   assert.ok(!game.signal.cell)
 })
+
+test('shots emit surface-specific impacts at ground level, glass and open water remain distinct', () => {
+  const { game, p, input } = setup()
+  const down = { x: 0, y: -1, z: 0 }
+  const ground = w.ground(p.x, p.z)
+  const origin = { x: p.x, y: ground + 1.79, z: p.z }
+  for (const length of [1.8, 2.1, 50]) {
+    const contact: import('../src/sim/world.ts').Contact = {}
+    const hit = w.ray(origin, down, length, game.open, true, game.cars, contact)
+    assert.ok(Math.abs(hit - 1.79) < 0.002)
+    assert.equal(contact.surface, 'stone')
+  }
+  // Fire from the pier at the bay through the normal command path.
+  Object.assign(p, w.at({ x: 268, z: 300 }))
+  input.yaw = Math.PI / 2
+  input.pitch = -0.63
+  input.aim = true
+  game.command(p.id, { type: 'fire' })
+  const hit = game.events.find((e) => e.kind === 'impact')
+  assert.ok(hit?.point && hit.origin)
+  assert.equal(hit.surface, 'water')
+  assert.ok(Math.abs(hit.point.y) < 0.002)
+  assert.ok(hit.point.x > 269)
+  for (const [x, z, expected] of [
+    [-8, 531, 'wood'],
+    [0, 536, 'stone'],
+    [7, 528, 'soil'],
+    [236, 300, 'wood'],
+    [269.3, 300, 'water'],
+    [4.8, 446, 'metal'],
+  ] as const) {
+    const contact: import('../src/sim/world.ts').Contact = {}
+    const hit = w.ray(
+      { x, z, y: Math.max(0, w.ground(x, z)) + 24 },
+      down,
+      29,
+      game.open,
+      true,
+      game.cars,
+      contact,
+    )
+    assert.ok(hit < 29)
+    assert.equal(contact.surface, expected)
+  }
+})

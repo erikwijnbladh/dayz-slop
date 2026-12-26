@@ -26,6 +26,7 @@ export class FieldAudio {
   rain?: GainNode
   loopGains: GainNode[] = []
   samples = new Map<Name, AudioBuffer>()
+  private noise?: AudioBuffer
   nextStep = 0
   nextSample = 0
   engine?: OscillatorNode
@@ -119,9 +120,46 @@ export class FieldAudio {
     osc.start(t)
     osc.stop(t + 0.079)
   }
+  // A short, filtered noise burst adds texture to the contact without a
+  // separate download per surface. Pan and falloff match the impact itself.
+  private noiseBurst(volume: number, pan: number, cutoff: number, duration: number, delay = 0) {
+    const c = this.ctx
+    if (!c || !this.master || prefs.muted) return
+    if (!this.noise) {
+      this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate)
+      const pcm = this.noise.getChannelData(0)
+      for (let i = 0; i < pcm.length; i++) pcm[i] = Math.random() * 2 - 1
+    }
+    const t = c.currentTime + delay,
+      s = c.createBufferSource(),
+      filter = c.createBiquadFilter(),
+      amp = c.createGain(),
+      stereo = c.createStereoPanner()
+    s.buffer = this.noise
+    filter.type = 'bandpass'
+    filter.Q.value = 0.63
+    filter.frequency.setValueAtTime(cutoff, t)
+    filter.frequency.exponentialRampToValueAtTime(cutoff * 0.26, t + duration)
+    amp.gain.setValueAtTime(0.0001, t)
+    amp.gain.exponentialRampToValueAtTime(Math.max(0.001, volume), t + 0.009)
+    amp.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+    stereo.pan.value = pan
+    s.connect(filter).connect(amp).connect(stereo).connect(this.master)
+    s.start(t, Math.random() * 0.4, duration)
+  }
+  private splash(volume: number, pan: number) {
+    this.noiseBurst(volume * 0.46, pan, 1280, 0.43)
+    this.noiseBurst(volume * 0.28, pan, 5340, 0.32, 0.067)
+    this.noiseBurst(volume * 0.18, pan, 2980, 0.34, 0.143)
+  }
   step(v: View) {
     const p = v.player
     if (p.moving > 0.3 && p.car === -1 && p.walked >= this.nextStep && p.hp > 0) {
+      if (p.swimming) {
+        this.nextStep = p.walked + 0.66
+        this.splash(0.39, (this.nextSample++ % 2 ? 1 : -1) * 0.33)
+        return
+      }
       this.nextStep = p.walked + (p.stance === 'prone' ? 0.79 : p.moving > 5 ? 1.79 : 1.55)
       const n = this.nextSample++ % 6
       this.play(
@@ -141,6 +179,16 @@ export class FieldAudio {
     const volume = 1 / (1 + (d / (e.kind === 'shot' ? 39 : 12)) ** 2)
     if (volume < 0.012) return
     switch (e.kind) {
+      case 'impact':
+        if (e.surface === 'water') this.splash(volume, pan)
+        else if (e.surface === 'metal') {
+          this.noiseBurst(volume * 0.63, pan, 5900, 0.177)
+          this.play('bolt', volume * 0.32, 1.76, pan)
+        } else if (e.surface === 'wood') {
+          this.noiseBurst(volume * 0.79, pan, 947, 0.185)
+          this.play('step3', volume * 0.36, 1.77, pan)
+        } else this.noiseBurst(volume * 0.52, pan, e.surface === 'soil' ? 1350 : 3230, 0.24)
+        break
       case 'shot':
         this.play(
           'rifle',

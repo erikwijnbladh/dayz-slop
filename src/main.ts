@@ -187,6 +187,9 @@ async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
     const p = session.view.player
     input.align(p)
     hud.visible = true
+    engine.effects.clear()
+    engine.hands.reset()
+    engine.recoil = engine.step = engine.bob = 0
     engine.aim = 0
     engine.inside = false
     lastTruckYaw = undefined

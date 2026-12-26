@@ -298,7 +298,7 @@ export class Game {
     const range = w?.range ?? hand!.reach
     const targets: (Mob | Player)[] = [...this.mobs]
     for (const id of this.inputs.keys()) if (id !== p.id) targets.push(this.players.get(id)!)
-    const { hit, point, head, best } = traceAttack(
+    const { hit, point, head, best, surface } = traceAttack(
       this.world,
       p,
       targets,
@@ -310,7 +310,16 @@ export class Game {
       spread,
       this.rng,
     )
-    this.emit({ kind: gunShot ? 'shot' : 'swing', x: p.x, z: p.z, actor: p.id, weapon: gun, point })
+    const origin = eyePosition(p)
+    this.emit({
+      kind: gunShot ? 'shot' : 'swing',
+      x: p.x,
+      z: p.z,
+      actor: p.id,
+      weapon: gun,
+      origin,
+      point,
+    })
     if (hit) {
       const damage = (w?.damage ?? hand!.damage) * (head ? 2.75 : 1)
       if ('kind' in hit) this.woundMob(hit, p, damage, head)
@@ -319,7 +328,8 @@ export class Game {
         if (hit.hp <= 0) p.pvp++
         this.emit({ kind: hit.hp <= 0 ? 'kill' : 'hit', target: p.id, x: hit.x, z: hit.z, head })
       }
-    } else if (best < range) this.emit({ kind: 'impact', x: point.x, z: point.z, point })
+    } else if (best < range)
+      this.emit({ kind: 'impact', x: point.x, z: point.z, point, origin, surface, weapon: gun })
   }
   private equip(p: Player, weapon: Weapon) {
     if (!isWeapon(weapon) || (weapon !== 'hands' && !p.bag[weapon])) return

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Materials } from './geometry.ts'
 import { Coast } from './land.ts'
+import { Effects } from './effects.ts'
 import { FirstPerson } from './arms.ts'
 import { Actors } from './actors.ts'
 import { Town } from './town.ts'
@@ -22,6 +23,7 @@ export class Renderer {
   canvas: HTMLCanvasElement
   webgl: T.WebGLRenderer
   scene = new T.Scene()
+  effects = new Effects(this.scene)
   camera = new T.PerspectiveCamera(73, 1, 0.045, 950)
   mats = new Materials()
   light = new T.HemisphereLight(0xfff9ed, 0x939183, 1.58)
@@ -122,6 +124,7 @@ export class Renderer {
     this.camera.updateProjectionMatrix()
   }
   event(e: Message, v: View) {
+    this.effects.event(e, v, this.cfg.third && !v.player.aim)
     if (e.actor === v.player.id) this.hands.event(e)
     if (e.actor === v.player.id && e.kind === 'shot') this.recoil = e.weapon === 'rifle' ? 0.059 : 0.031
   }
@@ -213,6 +216,7 @@ export class Renderer {
     this.coast.update(cam, this.fog, v.time, day, light.rain, far, lean)
     this.forest.update(cam, far, cfg.quality, day)
     this.actors.update(v, third, dt, cam, lean)
+    this.effects.update(v, dt, day)
     this.webgl.render(this.scene, this.camera)
     if (!third && !p.swimming && !car)
       this.hands.render(this.webgl, v, this.aim, this.step, this.bob, day, cfg.motion, dt)

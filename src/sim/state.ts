@@ -1,3 +1,4 @@
+import type { Impact } from './world.ts'
 import type { Bag, Gun, Item, Weapon } from './items.ts'
 import type { Vec, Point } from './math.ts'
 import { clamp, smooth, TAU } from './math.ts'
@@ -222,6 +223,8 @@ export interface Message extends Point {
   target?: string
   weapon?: Weapon
   point?: Vec
+  surface?: Impact
+  origin?: Vec
   head?: boolean
   sent?: number
 }

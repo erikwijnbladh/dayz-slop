@@ -1,4 +1,4 @@
-import type { World } from './world.ts'
+import type { World, Contact } from './world.ts'
 import type { Vec } from './math.ts'
 import { bearing, deltaAngle, dir, dist2, distance, offset, rayBox } from './math.ts'
 import type { Car, Mob, Player } from './state.ts'
@@ -84,7 +84,8 @@ export function traceAttack(
 ) {
   const origin = eyePosition(p)
   const trace = (start: Vec, d: Vec, reach: number) => {
-    let best = world.ray(start, d, reach, open, true, cars)
+    const contact: Contact = {}
+    let best = world.ray(start, d, reach, open, true, cars, contact)
     let hit: Target | undefined
     let head = false
     for (const v of targets) {
@@ -111,7 +112,7 @@ export function traceAttack(
       }
     }
     const point = { x: start.x + d.x * best, y: start.y + d.y * best, z: start.z + d.z * best }
-    return { hit, point, head, best }
+    return { hit, point, head, best, surface: hit ? undefined : contact.surface }
   }
   let yaw = p.yaw,
     pitch = p.pitch

@@ -2,9 +2,11 @@ import { clamp, dist2, Grid, noise, offset, random, rayBox, TAU } from './math.t
 import type { Box, Vec, Point } from './math.ts'
 import { truckRay } from './vehicles.ts'
 import type { Car } from './state.ts'
-import { Terrain, places, roadDistance } from './terrain.ts'
+import { Terrain, places, roadDistance, ROAD_HALF } from './terrain.ts'
 import { cargo, crane, cutter, onPier, deckHeight } from './harbour.ts'
 
+export type Impact = 'soil' | 'water' | 'wood' | 'metal' | 'stone'
+export type Contact = { surface?: Impact }
 export type Use = 'home' | 'medical' | 'store' | 'shed' | 'barracks' | 'lodge' | 'depot' | 'radio'
 export type Loot = Use | 'starter' | 'car' | 'cell' | 'coil' | 'rations' | 'arms'
 export interface Building extends Vec {
@@ -122,11 +124,11 @@ export class World {
     this.woodland()
     for (const c of cargo) {
       const base = this.ground(c.x, c.z)
-      this.box(c, 7, 2.52, base - 0.5, base + c.stack * 2.7)
+      this.box(c, 7, 2.52, base - 0.5, base + c.stack * 2.7, undefined, 'metal')
     }
-    this.box(crane, 3.8, 3.8, deckHeight - 0.25, deckHeight + 10.2)
-    this.box(cutter, 13.8, 4.35, -2, 2.06)
-    this.box(cutter, 4.3, 3.42, 2, 4.37)
+    this.box(crane, 3.8, 3.8, deckHeight - 0.25, deckHeight + 10.2, undefined, 'metal')
+    this.box(cutter, 13.8, 4.35, -2, 2.06, undefined, 'metal')
+    this.box(cutter, 4.3, 3.42, 2, 4.37, undefined, 'metal')
   }
   ground(x: number, z: number) {
     const base = this.terrain.at(x, z)
@@ -142,7 +144,7 @@ export class World {
     low: number,
     high: number,
     door?: number,
-    trunk?: boolean,
+    surface: Box['surface'] = 'stone',
   ) {
     const box: Box = {
       x0: p.x - width / 2,
@@ -152,7 +154,7 @@ export class World {
       y0: low,
       y1: high,
       door,
-      trunk,
+      surface,
     }
     this.grid.add(box, box.x0, box.z0, box.x1, box.z1)
   }
@@ -174,7 +176,16 @@ export class World {
           : model === 'bag'
             ? [0.68, 0.45, 0.32]
             : [1.05, 0.64, 0.59]
-    if (model !== 'bag') this.box(c, turns ? d : w, turns ? w : d, c.y - 0.24, c.y + h)
+    if (model !== 'bag')
+      this.box(
+        c,
+        turns ? d : w,
+        turns ? w : d,
+        c.y - 0.24,
+        c.y + h,
+        undefined,
+        model === 'crate' ? 'wood' : 'metal',
+      )
     this.props.add(p, p.x, p.z)
   }
   private house(x: number, z: number, turn: number, use: Use = 'home', special?: Loot) {
@@ -206,6 +217,7 @@ export class World {
         b.y + p.bottom - 0.015,
         b.y + p.top,
         p.kind === 'door' ? b.id : undefined,
+        p.kind !== 'wall' || ['shed', 'lodge', 'home'].includes(use) ? 'wood' : 'stone',
       )
       if (p.kind === 'door') this.doors.push({ ...pos, y: b.y })
     }
@@ -333,7 +345,7 @@ export class World {
     ]) {
       const p = this.at({ x, z })
       this.wells.push(p)
-      this.box(p, 0.56, 0.56, p.y - 0.1, p.y + 1.37)
+      this.box(p, 0.56, 0.56, p.y - 0.1, p.y + 1.37, undefined, 'metal')
       this.props.add(p, x, z)
     }
     // A roadside bag gives a new arrival a quiet first interaction.
@@ -383,8 +395,25 @@ export class World {
       const p = this.at({ x, z })
       this.fences.push({ ...p, axis, size, wire: !!wire })
       if (!wire)
-        this.box(p, axis === 'x' ? size : 0.16, axis === 'z' ? size : 0.16, p.y - 0.38, p.y + 1.04)
-      else this.box(p, axis === 'x' ? size : 0.12, axis === 'z' ? size : 0.12, p.y - 0.45, p.y + 2.35)
+        this.box(
+          p,
+          axis === 'x' ? size : 0.16,
+          axis === 'z' ? size : 0.16,
+          p.y - 0.38,
+          p.y + 1.04,
+          undefined,
+          'wood',
+        )
+      else
+        this.box(
+          p,
+          axis === 'x' ? size : 0.12,
+          axis === 'z' ? size : 0.12,
+          p.y - 0.45,
+          p.y + 2.35,
+          undefined,
+          'metal',
+        )
     }
     for (const [x, start, end] of [
       [-6.1, 555, 405],
@@ -401,10 +430,18 @@ export class World {
         this.poles.push(p)
         this.props.add(p, x, z)
         prev = p
-        this.box(p, 0.23, 0.23, p.y - 0.4, p.y + 7.6)
+        this.box(p, 0.23, 0.23, p.y - 0.4, p.y + 7.6, undefined, 'wood')
       }
     }
-    this.box(relay, 2.05, 0.9, this.ground(relay.x, relay.z), this.ground(relay.x, relay.z) + 2.22)
+    this.box(
+      relay,
+      2.05,
+      0.9,
+      this.ground(relay.x, relay.z),
+      this.ground(relay.x, relay.z) + 2.22,
+      undefined,
+      'metal',
+    )
     const lighthouse = { x: 509, z: 19 },
       hy = this.ground(509, 19)
     this.box(lighthouse, 5.25, 5.25, hy - 0.4, hy + 18)
@@ -469,7 +506,7 @@ export class World {
     const t = { x, z, y, height, variant, radius }
     this.trees.push(t)
     this.trunks.add(t, x, z)
-    this.box(t, radius * 1.75, radius * 1.75, y - 0.25, y + height * 0.86, undefined, true)
+    this.box(t, radius * 1.75, radius * 1.75, y - 0.25, y + height * 0.86, undefined, 'wood')
   }
   nearProp(x: number, z: number, r: number) {
     let blocked = false
@@ -496,21 +533,65 @@ export class World {
     return hit
   }
   // Returns the distance to the first solid surface or the weapon's maximum reach.
-  ray(o: Vec, d: Vec, max: number, open: readonly boolean[], terrain = true, cars: readonly Car[] = []) {
+  ray(
+    o: Vec,
+    d: Vec,
+    max: number,
+    open: readonly boolean[],
+    terrain = true,
+    cars: readonly Car[] = [],
+    contact?: Contact,
+  ) {
     const ex = o.x + d.x * max,
       ez = o.z + d.z * max
     let best = cars.length ? truckRay(cars, o, d, max) : max
+    if (contact) contact.surface = best < max ? 'metal' : undefined
     this.grid.query(Math.min(o.x, ex), Math.min(o.z, ez), Math.max(o.x, ex), Math.max(o.z, ez), (b) => {
       if (b.door !== undefined && open[b.door]) return
-      best = Math.min(best, rayBox(o, d, b, best))
+      const hit = rayBox(o, d, b, best)
+      if (hit < best) {
+        best = hit
+        if (contact) contact.surface = b.surface
+      }
     })
-    if (terrain)
-      for (let t = 0.4; t < best; t += 0.65) {
-        if (o.y + d.y * t < Math.max(0, this.ground(o.x + d.x * t, o.z + d.z * t))) {
-          best = t
+    if (terrain && best > 0) {
+      const beneath = (t: number) =>
+        o.y + d.y * t < Math.max(0, this.ground(o.x + d.x * t, o.z + d.z * t))
+      for (let t = 0.4; ; t += 0.65) {
+        const end = Math.min(t, best)
+        if (beneath(end)) {
+          // Refine the crossing so a steep shot raises debris at the surface,
+          // including when it lands in the last partial step of the ray.
+          let low = Math.max(0, t - 0.65),
+            high = end
+          for (let n = 0; n < 9; n++) {
+            const mid = (low + high) * 0.5
+            if (beneath(mid)) high = mid
+            else low = mid
+          }
+          best = low
+          if (contact) {
+            const x = o.x + d.x * best,
+              z = o.z + d.z * best
+            const floor = this.inside({ x, z })
+            contact.surface =
+              this.ground(x, z) < 0
+                ? 'water'
+                : onPier(x, z)
+                  ? 'wood'
+                  : floor
+                    ? floor.use === 'depot'
+                      ? 'stone'
+                      : 'wood'
+                    : roadDistance(x, z) < ROAD_HALF
+                      ? 'stone'
+                      : 'soil'
+          }
           break
         }
+        if (t >= best) break
       }
+    }
     return best
   }
   clear(a: Vec, b: Vec, open: readonly boolean[], cars: readonly Car[] = []) {

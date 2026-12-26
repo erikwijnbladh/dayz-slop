@@ -60,7 +60,7 @@ export interface Box {
   y0: number
   y1: number
   door?: number
-  trunk?: boolean
+  surface?: 'wood' | 'stone' | 'metal'
 }
 export function rayBox(o: Vec, d: Vec, b: Box, reach: number) {
   const ix = 1 / (d.x || 1e-10),
