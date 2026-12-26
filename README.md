@@ -1,0 +1,83 @@
+# Greyhaven
+
+A first-person survival game on a fictional northern island. Follow the road into Brannvik with three rounds in a hunting rifle, scavenge the coast and decide whether to risk a trip inland to repair the last transmitter. Play solo or share the island with up to 11 other survivors.
+
+![The first approach to Brannvik, from the game client](docs/brannvik.jpg)
+
+## Play
+
+Use [Node.js](https://nodejs.org/) 24 or 22.18+ and a current browser with WebGL 2. A desktop with hardware acceleration, headphones, mouse and keyboard is recommended.
+
+```sh
+git clone https://github.com/erikwijnbladh/dayz-slop.git
+cd dayz-slop
+npm ci
+npm run build
+npm start
+```
+
+Open [localhost on port 3000](http://localhost:3000). Choose **Play solo** to start a standard run. After making a save, **New survivor** offers Standard and Hardcore and replaces your solo world. Hardcore starts you with one bandage, increases exposure and puts 178 infected on the island.
+
+For a **single-file offline build**, run `npm run standalone` after `npm ci`. Open `portable/Greyhaven.html` in a browser that allows local HTML files. Audio, textures, fonts and the renderer are embedded. Saves depend on browser storage, so keep the file in the same folder and use the same browser profile. If local documents are blocked, run the server above.
+
+## Your first five minutes
+
+1. Walk north to the travel bag by the red sedan. Search **both**. The sedan has five spare rounds, a camp axe, a bandage and water. Reload before you reach the first houses.
+2. Crouch to stay quiet. A gunshot draws infected towards you. Shut doors behind you. Look for food at the market, medicine at the clinic and clean water at hand pumps.
+3. Watch health, blood, hydration, energy and warmth. Bandage bleeding, treat infection with antibiotics and dry off indoors. Carry a knife and cut two pieces of cloth into a bandage.
+4. Equip an axe and interact with a spruce to cut logs. Two logs and a matchbox make a campfire on open ground. Hunt deer and cook the venison.
+5. Open the map and select a radio log entry to put a marker on your compass. Green utility trucks take fuel cans. Brake before getting out.
+
+You can keep exploring or attempt **The last relay**. Find the battery in the port warehouse at Havn Pier and the coil in Fort Kald's east barracks. Install both at Skarn and interact again to broadcast. Keep at least one survivor on foot within 45 metres for 45 seconds. The transmission attracts infected. Watch the sky for a relief crate and follow the smoke once it lands. Anyone on the server can take the supplies.
+
+![Havn Pier on the east coast](docs/havn.jpg)
+
+## Controls
+
+| Key or gesture | Action |
+| --- | --- |
+| W A S D, Shift, Space | Move, sprint, jump or stand up |
+| Mouse, left click, hold right click | Look, fire or strike, aim |
+| C, Z | Toggle crouch or prone |
+| E | Interact, search, enter or exit a truck |
+| T | Take all while looting |
+| Tab or I | Open pack. Double-click an item to use or take it |
+| R, B, F | Reload, bandage, toggle flashlight |
+| 1 through 6 | Rifle, pistol, carbine, axe, knife, bare hands |
+| Mouse wheel | Cycle carried weapons or zoom the map |
+| M | Map, radio log and waypoints |
+| V, H | Switch perspective, toggle instruments |
+| Enter | Server chat in multiplayer |
+| Escape or P | Close a panel or pause |
+
+In a truck, W and S control the throttle, brake and reverse. Steer with A and D. If mouse capture is unavailable, drag to look and click to fire. Touch controls put a movement stick on the left and action buttons on the right. Drag the world to look. Graphics, field of view, camera motion, mouse sensitivity, audio and input options are in **Settings**.
+
+## Multiplayer and saves
+
+Run one server with `npm start` after building. Other players on a trusted LAN can open `http://<host-address>:3000` and choose **Multiplayer**. Use a separate device or browser profile for each person. Each browser stores a private reconnect token for its survivor. The host resolves movement, loot, combat, AI, vehicles and the radio event. Friendly fire is enabled.
+
+- The server binds to `0.0.0.0` by default. Set `HOST=127.0.0.1` for local-only play, or `PORT` to change ports. The status route is `/status` and the WebSocket endpoint is `/live`.
+- Use the production server for shared games. This alpha is intended for trusted groups. Anyone who can reach the server can join. Protect access and use TLS with WebSocket support before hosting outside a trusted network.
+- The server autosaves to `.runtime/coast.json` every 15 seconds while occupied, on last disconnect and on graceful shutdown. Stop the process before backing up or restoring that file. Keep the directory private. `EPHEMERAL=1` runs a temporary world without loading or writing it.
+- A solo game autosaves to the browser every eight seconds and on exit. Solo play pauses in menus. The shared world continues while anyone is connected, even if they are looking at their map.
+- Death leaves your gear on the ground for 20 minutes of world time. Respawning keeps the current island. A full day takes 48 real minutes.
+
+![The transmitter calls in a shared supply drop](docs/skarn.jpg)
+
+## Development
+
+```sh
+npm run dev
+npm run check
+npm test
+npm run build
+npm run test:browser
+npm run standalone
+npm run test:standalone
+```
+
+The development server combines Vite with the same multiplayer simulation. The browser suites use Playwright. Install its Chromium with `npx playwright install chromium` or set `CHROMIUM_PATH` to an existing installation. They use isolated browser contexts and write captures to `.test-results/`. The standalone suite runs offline with the HTML supplied from memory. Set `TEST_FILE_URL=1` to test direct file navigation where supported.
+
+The 30 Hz TypeScript simulation in [src/sim](src/sim) runs in the browser in solo mode and in a [Node server](server/index.ts) online. The client predicts local movement and reconciles it with 15 Hz server snapshots. [src/render](src/render) builds the island, structures, wildlife, survivor rigs and weapons in Three.js. [src/ui](src/ui) contains the menus, map, backpack and instruments. The 1,536 m square world includes open sea, 11 named districts, 58 enterable buildings, 120 supply locations and six trucks.
+
+This is an original playable alpha with one island and a single shared world per server. The game has no public matchmaking or voice chat. See [credits and asset sources](CREDITS.md) and [third-party license notices](public/notices.txt).
