@@ -1,0 +1,91 @@
+import type { Command, Control, Message, View } from './state.ts'
+import { isWeapon, items } from './items.ts'
+import { clamp } from './math.ts'
+
+export const PROTOCOL = 1
+export type ClientPacket =
+  | { kind: 'join'; name: string; token?: string; version: number }
+  | { kind: 'control'; control: Control; seq: number }
+  | { kind: 'action'; command: Command }
+export type ServerPacket =
+  | { kind: 'welcome'; token: string; version: number }
+  | { kind: 'frame'; view: View; events: Message[]; ack: number }
+  | { kind: 'error'; text: string }
+
+function number(v: unknown, limit = 1) {
+  return typeof v === 'number' && Number.isFinite(v) ? clamp(v, -limit, limit) : 0
+}
+export function parsePacket(raw: string): ClientPacket | null {
+  let packet: ClientPacket
+  try {
+    packet = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!packet || typeof packet !== 'object') return null
+  switch (packet.kind) {
+    case 'join': {
+      const name =
+        typeof packet.name === 'string'
+          ? packet.name
+              .replace(/[^\p{L}\p{N} _.-]/gu, '')
+              .trim()
+              .slice(0, 20)
+          : ''
+      return {
+        kind: 'join',
+        name: name || 'Survivor',
+        token: typeof packet.token === 'string' ? packet.token.slice(0, 64) : '',
+        version: packet.version,
+      }
+    }
+    case 'control': {
+      const c = packet.control
+      if (!c || typeof c !== 'object' || !Number.isSafeInteger(packet.seq)) return null
+      return {
+        kind: 'control',
+        seq: packet.seq,
+        control: {
+          forward: number(c.forward),
+          side: number(c.side),
+          pitch: number(c.pitch, 1.52),
+          yaw: number(c.yaw, Math.PI * 2),
+          stance: c.stance === 'crouch' || c.stance === 'prone' ? c.stance : 'stand',
+          aim: !!c.aim,
+          fire: !!c.fire,
+          sprint: !!c.sprint,
+        },
+      }
+    }
+    case 'action': {
+      const c = packet.command
+      if (!c || typeof c !== 'object') return null
+      switch (c.type) {
+        case 'exitCar':
+        case 'fire':
+        case 'reload':
+        case 'jump':
+        case 'respawn':
+        case 'bandage':
+        case 'light':
+        case 'startFire':
+          return packet
+        case 'chat':
+          return typeof c.message === 'string' && c.message.length <= 150 ? packet : null
+        case 'interact':
+          return typeof c.target === 'string' && c.target.length < 40 ? packet : null
+        case 'drop':
+        case 'use':
+          return typeof c.item === 'string' && Object.hasOwn(items, c.item) ? packet : null
+        case 'equip':
+          return isWeapon(c.weapon) ? packet : null
+        case 'take':
+          return Number.isSafeInteger(c.id) &&
+            (c.item === undefined || (typeof c.item === 'string' && Object.hasOwn(items, c.item)))
+            ? packet
+            : null
+      }
+    }
+  }
+  return null
+}

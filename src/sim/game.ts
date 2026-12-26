@@ -1,0 +1,818 @@
+import { clamp, deltaAngle, dir, dist2, distance, bearing, offset, random, rayBox } from './math.ts'
+import type { Point, Vec } from './math.ts'
+import { World, relay } from './world.ts'
+import { spawn } from './terrain.ts'
+import {
+  capacity,
+  change,
+  contents,
+  fits,
+  guns,
+  handWeapons,
+  isGun,
+  isWeapon,
+  itemKeys,
+  items,
+  weight,
+  weaponName,
+} from './items.ts'
+import type { Bag, Item, Weapon } from './items.ts'
+import {
+  climate,
+  eyePosition,
+  freshSurvivor,
+  idle,
+  publicPlayer,
+  SAVE_VERSION,
+  STEP_TIME,
+} from './state.ts'
+import type {
+  Animal,
+  Cache,
+  Car,
+  Command,
+  Control,
+  Fire,
+  Message,
+  Mob,
+  Player,
+  SavedWorld,
+  Signal,
+  View,
+} from './state.ts'
+import { creature, populate, sound, updateMob } from './ai.ts'
+import type { Brain } from './ai.ts'
+import { drive, exitSpot, movePlayer } from './movement.ts'
+import { findTarget } from './interact.ts'
+
+export class Game {
+  world: World
+  time = 0
+  nextId = 10000
+  rng: () => number
+  seed: number
+  hardcore: boolean
+  signal: Signal = { cell: false, coil: false, end: 0, online: false }
+  open: boolean[]
+  players = new Map<string, Player>()
+  inputs = new Map<string, Control>()
+  mobs: Mob[] = []
+  caches: Cache[] = []
+  cars: Car[] = []
+  fires: Fire[] = []
+  events: Message[] = []
+  constructor(
+    world: World,
+    hardcore = false,
+    save?: SavedWorld,
+    seed = Math.floor(Math.random() * 2 ** 31),
+  ) {
+    this.world = world
+    this.seed = save?.seed ?? seed
+    this.rng = random(this.seed)
+    this.hardcore = save?.hardcore ?? hardcore
+    this.open = world.doors.map(() => false)
+    if (save) {
+      if (save.version !== SAVE_VERSION || save.open.length !== world.doors.length)
+        throw Error('This save needs a different game version.')
+      this.time = save.time
+      this.open = save.open
+      this.caches = save.caches
+      this.cars = save.cars
+      this.fires = save.fires
+      this.signal = save.signal
+      this.mobs = save.mobs
+      this.nextId = save.nextId
+      for (const player of save.players) this.players.set(player.id, player)
+      return
+    }
+    const rng = this.rng
+    for (const c of world.crates) {
+      this.caches.push({
+        x: c.x,
+        y: c.y,
+        z: c.z,
+        id: c.id,
+        label: c.label,
+        bag: contents(c.kind, rng),
+        expires: 0,
+        model: 'static',
+      })
+    }
+    this.mobs = populate(world, rng, this.open, hardcore)
+    for (const [x, z, yaw] of [
+      [4.8, 446, 0],
+      [153, 295, Math.PI / 2],
+      [-263, 246, Math.PI / 2],
+      [-63, 30, -Math.PI / 2],
+      [321, -62, 0],
+      [-367, -172, Math.PI / 2],
+    ]) {
+      const car = world.at({ x, z })
+      this.cars.push({
+        ...car,
+        id: this.cars.length,
+        driver: '',
+        yaw,
+        speed: 0,
+        fuel: this.cars.length ? 16 : 47,
+      })
+    }
+  }
+  save(): SavedWorld {
+    return {
+      version: SAVE_VERSION,
+      seed: this.seed,
+      time: this.time,
+      hardcore: this.hardcore,
+      open: this.open,
+      caches: this.caches,
+      cars: this.cars,
+      signal: this.signal,
+      fires: this.fires,
+      players: [...this.players.values()],
+      mobs: this.mobs,
+      nextId: this.nextId,
+    }
+  }
+  join(id: string, name: string) {
+    let p = this.players.get(id)
+    if (!p) {
+      const other = this.inputs.size
+      const start = other ? this.world.freeSpot(spawn, this.rng, 9, this.open) : this.world.at(spawn)
+      p = freshSurvivor(id, name, start, this.hardcore)
+      this.players.set(id, p)
+    }
+    p.name = name
+    this.inputs.set(id, { ...idle(p.yaw, p.pitch), stance: p.stance })
+    return p
+  }
+  leave(id: string) {
+    const p = this.players.get(id)
+    if (p) {
+      this.exit(p, true)
+      p.moving = 0
+      p.aim = false
+    }
+    this.inputs.delete(id)
+  }
+  view(id: string): View {
+    const p = this.players.get(id)!
+    const others: View['others'] = []
+    for (const other of this.inputs.keys()) {
+      if (other === id) continue
+      const peer = this.players.get(other)!
+      if (dist2(p, peer) < 320 ** 2) others.push(publicPlayer(peer))
+    }
+    const animals: Animal[] = []
+    for (const m of this.mobs) {
+      if (dist2(p, m) > 270 ** 2 || (m.mode === 'dead' && m.timer < 115)) continue
+      const { x, y, z, id, mode, kind, yaw, timer, hp, speed, skin, hit } = m
+      animals.push({ x, y, z, id, mode, kind, yaw, timer, hp, speed, skin, hit })
+    }
+    const caches = this.caches.filter((c) => dist2(p, c) < (c.model === 'static' ? 12 ** 2 : 160 ** 2))
+    return {
+      player: p,
+      others,
+      animals,
+      caches,
+      time: this.time,
+      open: this.open,
+      cars: this.cars,
+      fires: this.fires,
+      signal: this.signal,
+      hardcore: this.hardcore,
+      onlineCount: this.inputs.size,
+    }
+  }
+  emit(m: Message) {
+    this.events.push(m)
+  }
+  notice(p: Player, text: string, kind: Message['kind'] = 'notice') {
+    this.emit({ kind, x: p.x, z: p.z, target: p.id, text })
+  }
+  private dropBag(p: Vec, label: string, bag: Bag, model: Cache['model'], ttl = 780) {
+    this.caches.push({
+      id: this.nextId++,
+      label,
+      model,
+      bag,
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      expires: this.time + ttl,
+    })
+  }
+  private kill(p: Player, reason: string) {
+    if (p.death) return
+    this.exit(p, true)
+    p.hp = 0
+    p.death = reason
+    p.moving = 0
+    p.reloading = 0
+    p.attack = 0
+    p.light = false
+    for (const gun of ['rifle', 'pistol', 'carbine'] as const)
+      change(p.bag, guns[gun].ammo, p.loaded[gun])
+    this.dropBag(p, p.name + '’s belongings', p.bag, 'corpse', 1200)
+    p.bag = {}
+    p.loaded = { rifle: 0, carbine: 0, pistol: 0 }
+    this.emit({ kind: 'notice', x: p.x, z: p.z, text: p.name + ' died · ' + reason })
+  }
+  private damage(p: Player, damage: number, reason: string, pos: Point, bleed: boolean, head = false) {
+    if (p.hp <= 0 || p.safe > 0) return
+    const amount = p.bag.armor && !head ? damage * 0.65 : damage
+    p.hp = clamp(p.hp - amount, 0, 100)
+    p.lastHit = this.time
+    p.reloading = 0
+    p.blood = Math.max(0, p.blood - amount * 0.34)
+    if (bleed) p.bleed = Math.min(3, p.bleed + 1)
+    this.emit({ kind: 'hurt', target: p.id, x: pos.x, z: pos.z })
+    if (p.hp <= 0 || p.blood <= 0) this.kill(p, reason)
+  }
+  private woundMob(m: Mob, p: Player, damage: number, head = false) {
+    if (m.hp <= 0) return
+    m.hp -= damage
+    m.hit = 0.19
+    const dead = m.hp <= 0
+    if (dead) {
+      m.hp = 0
+      m.mode = 'dead'
+      m.timer = 120
+      m.speed = 0
+      if (m.kind === 'deer') {
+        this.dropBag(m, 'Deer carcass', { raw: 2 }, 'stag', 114)
+      } else {
+        p.kills++
+        if (this.rng() < 0.45)
+          this.dropBag(m, 'Torn pockets', { [this.rng() < 0.6 ? 'cloth' : 'bar']: 1 }, 'parcel', 110)
+      }
+    } else if (m.kind === 'infected') {
+      m.mode = 'pursue'
+      m.target = p.id
+      m.memory = this.time + 10
+      m.goal = { x: p.x, z: p.z }
+      m.timer = 0.34
+    }
+    this.emit({ kind: dead ? 'kill' : 'hit', target: p.id, x: m.x, z: m.z, head })
+  }
+  private shoot(p: Player) {
+    if (p.attack > 0 || p.reloading || p.car >= 0 || p.swimming || p.hp <= 0) return
+    const gun = p.gun,
+      gunShot = isGun(gun)
+    const w = gunShot ? guns[gun] : null
+    const hand = gunShot ? null : handWeapons[gun]
+    let spread = 0
+    if (gunShot && w) {
+      if (p.loaded[gun] <= 0) {
+        p.attack = 0.34
+        this.notice(p, 'Empty · R to reload', 'dry')
+        return
+      }
+      p.loaded[gun]--
+      spread = w.spread + (p.aim ? 0 : 0.008) + (p.moving > 2 ? 0.015 : 0)
+      sound(this.mobs, p, w.report, this.time)
+      p.attack = w.delay
+    } else if (hand) {
+      if (p.stamina < 6) {
+        this.notice(p, 'Too tired to swing')
+        p.attack = 0.29
+        return
+      }
+      p.attack = hand.delay
+      p.stamina -= 6
+      sound(this.mobs, p, 5, this.time)
+    }
+    p.safe = 0
+    const origin = eyePosition(p)
+    const direction = dir(p.yaw + (this.rng() - 0.5) * spread, p.pitch + (this.rng() - 0.5) * spread)
+    const range = w?.range ?? hand!.reach
+    let best = this.world.ray(origin, direction, range, this.open),
+      head = false
+    let hit: Mob | Player | undefined
+    const consider = (v: Mob | Player) => {
+      if (v.hp <= 0 || dist2(v, p) > (best + 1) ** 2) return
+      const deer = 'kind' in v && v.kind === 'deer'
+      const height =
+        'stance' in v
+          ? v.stance === 'prone'
+            ? 0.59
+            : v.stance === 'crouch'
+              ? 1.32
+              : 1.82
+          : deer
+            ? 1.4
+            : 1.78
+      if (!gunShot) {
+        const d = distance(v, p)
+        if (d > best || Math.abs(deltaAngle(p.yaw, bearing(p, v))) > 0.86 || Math.abs(p.y - v.y) > 1.56)
+          return
+        if (!this.world.clear(origin, { x: v.x, y: v.y + height * 0.68, z: v.z }, this.open)) return
+        best = d
+        hit = v
+        return
+      }
+      const box = (r: number, y0: number, y1: number) =>
+        rayBox(
+          origin,
+          direction,
+          { x0: v.x - r, x1: v.x + r, y0: v.y + y0, y1: v.y + y1, z0: v.z - r, z1: v.z + r },
+          best,
+        )
+      const skull = box(0.177, height - 0.35, height + 0.04)
+      const body = box(deer ? 0.49 : 0.29, 0.02, height - 0.31)
+      const reach = Math.min(skull, body)
+      if (reach < best) {
+        best = reach
+        hit = v
+        head = skull <= body
+      }
+    }
+    for (const m of this.mobs) consider(m)
+    for (const id of this.inputs.keys()) if (id !== p.id) consider(this.players.get(id)!)
+    const point = {
+      x: origin.x + direction.x * best,
+      y: origin.y + direction.y * best,
+      z: origin.z + direction.z * best,
+    }
+    this.emit({ kind: gunShot ? 'shot' : 'swing', x: p.x, z: p.z, actor: p.id, weapon: gun, point })
+    if (hit) {
+      const damage = (w?.damage ?? hand!.damage) * (head ? 2.75 : 1)
+      if ('kind' in hit) this.woundMob(hit, p, damage, head)
+      else if (hit.safe <= 0) {
+        this.damage(hit, damage, p.name + ' · ' + weaponName(gun), p, true, head)
+        if (hit.hp <= 0) p.pvp++
+        this.emit({ kind: hit.hp <= 0 ? 'kill' : 'hit', target: p.id, x: hit.x, z: hit.z, head })
+      }
+    } else if (best < range) this.emit({ kind: 'impact', x: point.x, z: point.z, point })
+  }
+  private equip(p: Player, weapon: Weapon) {
+    if (!isWeapon(weapon) || (weapon !== 'hands' && !p.bag[weapon])) return
+    if (p.gun !== weapon) {
+      p.reloading = 0
+      p.attack = Math.max(0.31, p.attack)
+      p.gun = weapon
+      this.notice(p, weaponName(weapon), 'pickup')
+    }
+  }
+  private reload(p: Player) {
+    const gun = p.gun
+    if (p.reloading || !isGun(gun) || p.car !== -1 || p.swimming) return
+    const w = guns[gun]
+    if (p.loaded[gun] === w.capacity) return
+    if (!p.bag[w.ammo]) {
+      this.notice(p, 'No ' + items[w.ammo].name.toLowerCase())
+      return
+    }
+    p.reloading = w.reload
+    this.emit({ kind: 'reload', x: p.x, z: p.z, actor: p.id })
+  }
+  private take(p: Player, id: number, item?: Item, one = false) {
+    const c = this.caches.find((c) => c.id === id)
+    const key = 'cache:' + id
+    if (!c || findTarget(this.world, this.view(p.id), key)?.key !== key) return
+    let n = 0
+    for (const k of item
+      ? [item]
+      : itemKeys(c.bag).sort((a, b) => Number(b === 'pack') - Number(a === 'pack'))) {
+      const amount = c.bag[k] || 0
+      if (!amount) continue
+      const count = fits(p.bag, k, one ? 1 : amount)
+      if (!count) continue
+      change(p.bag, k, count)
+      change(c.bag, k, -count)
+      n += count
+    }
+    if (n === 0) {
+      this.notice(p, 'No space or already equipped')
+      return
+    }
+    p.looted += n
+    if (!itemKeys(c.bag).length) {
+      if (c.model === 'static') c.expires = this.time + 430
+      else this.caches = this.caches.filter((cache) => cache.id !== c.id)
+    }
+    this.notice(p, '+' + n + ' ' + (item ? items[item].name : 'supplies'), 'pickup')
+  }
+  private drop(p: Player, key: Item, all = false) {
+    if (!p.bag[key] || p.car >= 0) return
+    const amount = all ? p.bag[key] : 1
+    if (key === 'pack' && weight(p.bag) - items.pack.weight > 17) {
+      this.notice(p, 'Lighten your pack first')
+      return
+    }
+    if (key === p.gun) this.equip(p, 'hands')
+    const bag: Bag = { [key]: amount }
+    if (isWeapon(key) && isGun(key)) {
+      change(bag, guns[key].ammo, p.loaded[key])
+      p.loaded[key] = 0
+    }
+    change(p.bag, key, -amount)
+    let pos = this.world.at(offset(p, p.yaw, 0, 1.05))
+    if (!this.world.clear(eyePosition(p), { ...pos, y: pos.y + 0.25 }, this.open)) pos = this.world.at(p)
+    this.dropBag(pos, items[key].name, bag, 'parcel')
+    this.notice(p, 'Dropped ' + items[key].name)
+  }
+
+  private use(p: Player, key: Item): void {
+    if (!p.bag[key]) return
+    if (isWeapon(key)) return this.equip(p, key)
+    if (items[key].group === 'Ammo') return this.reload(p)
+    const boost = (stat: 'hunger' | 'thirst' | 'hp' | 'blood' | 'heat', amount: number) =>
+      (p[stat] = clamp(p[stat] + amount, 0, 100))
+    switch (key) {
+      case 'water':
+        boost('thirst', 46)
+        break
+      case 'beans':
+        boost('hunger', 39)
+        boost('thirst', 6)
+        break
+      case 'peach':
+        boost('hunger', 25)
+        boost('thirst', 22)
+        break
+      case 'bar':
+        boost('hunger', 21)
+        break
+      case 'steak':
+        boost('hunger', 62)
+        boost('heat', 22)
+        break
+      case 'bandage':
+      case 'medkit':
+        if (!p.bleed && p.hp >= 100) return this.notice(p, 'No open wounds')
+        p.bleed = 0
+        boost('hp', key === 'bandage' ? 8 : 45)
+        break
+      case 'tablets':
+        if (!p.sick) return this.notice(p, 'No infection')
+        p.sick = false
+        break
+      case 'saline':
+        if (p.blood >= 100) return this.notice(p, 'Blood level full')
+        boost('blood', 46)
+        break
+      case 'cloth':
+        if (!p.bag.knife || (p.bag.cloth ?? 0) < 2)
+          return this.notice(p, 'Requires a knife and two pieces of cloth')
+        change(p.bag, 'cloth', -2)
+        change(p.bag, 'bandage', 1)
+        return this.notice(p, 'Crafted a bandage', 'pickup')
+      case 'raw':
+        if (!this.fires.some((f) => distance(f, p) < 3.1)) return this.notice(p, 'Move closer to a fire')
+        change(p.bag, 'raw', -1)
+        change(p.bag, 'steak', 1)
+        return this.notice(p, 'Grilled venison', 'pickup')
+      case 'wood':
+      case 'matches':
+        return this.startFire(p)
+      case 'fuel': {
+        const car = this.cars.find((c) => distance(c, p) < 4.4)
+        if (!car) return this.notice(p, 'Move closer to a utility truck')
+        if (car.fuel >= 99) return this.notice(p, 'Tank full')
+        car.fuel = Math.min(100, car.fuel + 55)
+        break
+      }
+      case 'cell':
+      case 'coil':
+        return this.activate(p, 'relay')
+      default:
+        return this.notice(p, 'Already fitted')
+    }
+    change(p.bag, key, -1)
+    this.notice(p, items[key].name + ' used', items[key].group === 'Medical' ? 'heal' : 'drink')
+  }
+  private startFire(p: Player) {
+    if (!p.bag.matches || (p.bag.wood ?? 0) < 2) return this.notice(p, 'Requires matches and two logs')
+    const pos = this.world.at(offset(p, p.yaw, 0, 1.58))
+    if (
+      p.car >= 0 ||
+      p.indoors ||
+      pos.y < 0.8 ||
+      this.world.blocked(pos.x, pos.z, pos.y, 0.7, 1.85, this.open) ||
+      this.world.inside(pos) ||
+      this.fires.some((f) => distance(f, pos) < 2.5)
+    )
+      return this.notice(p, 'Find open, dry ground')
+    change(p.bag, 'matches', -1)
+    change(p.bag, 'wood', -2)
+    this.fires.push({ ...pos, id: this.nextId++, expires: this.time + 270 })
+    this.notice(p, 'Campfire lit · Stay close to warm up', 'light')
+  }
+  private exit(p: Player, force = false) {
+    const c = this.cars[p.car]
+    if (!c) return
+    if (!force && Math.abs(c.speed) > 4) return this.notice(p, 'Slow down to exit')
+    const dest = exitSpot(this.world, c, this.open)
+    if (!dest && !force) return this.notice(p, 'Both doors blocked')
+    Object.assign(p, dest ?? this.world.freeSpot(c, this.rng, 6, this.open))
+    c.driver = ''
+    c.speed = 0
+    p.car = -1
+    p.moving = 0
+    p.attack = 0.2
+    this.emit({ kind: 'door', x: c.x, z: c.z, actor: p.id })
+  }
+  private activate(p: Player, key: string): void {
+    if (p.car >= 0) return this.exit(p)
+    if (findTarget(this.world, this.view(p.id), key)?.key !== key) return this.notice(p, 'Move closer')
+    const [type, str] = key.split(':'),
+      id = Number(str)
+    if (type === 'door') {
+      const d = this.world.doors[id]
+      if (
+        this.open[id] &&
+        [...this.players.values(), ...this.mobs].some((v) => v.hp > 0 && distance(v, d) < 0.76)
+      ) {
+        this.notice(p, 'Door blocked')
+        return
+      }
+      this.open[id] = !this.open[id]
+      this.emit({ kind: 'door', x: d.x, z: d.z, actor: p.id })
+      sound(this.mobs, d, 6, this.time)
+    } else if (type === 'well') {
+      p.thirst = 100
+      this.notice(p, 'Clean water · Hydration restored', 'drink')
+    } else if (type === 'fire') {
+      if (p.bag.raw) this.use(p, 'raw')
+      else {
+        p.heat = Math.min(100, p.heat + 14)
+        this.notice(p, 'Warming up', 'light')
+      }
+    } else if (type === 'truck') {
+      const c = this.cars[id]
+      if (c.driver) return this.notice(p, 'Driver seat occupied')
+      if (c.fuel < 1) return this.use(p, 'fuel')
+      c.driver = p.id
+      p.car = c.id
+      p.jump = 0
+      p.vy = 0
+      p.reloading = 0
+      p.light = false
+      p.x = c.x
+      p.z = c.z
+      p.y = c.y
+      p.stance = 'stand'
+      this.notice(p, 'W / S throttle · A / D steer · E exit', 'engine')
+    } else if (type === 'tree') {
+      if (p.attack || p.stamina < 8) return
+      const amount = fits(p.bag, 'wood', 1)
+      if (!amount) return this.notice(p, 'Pack full')
+      p.attack = 1
+      p.stamina -= 8
+      change(p.bag, 'wood', 1)
+      this.emit({ kind: 'swing', x: p.x, z: p.z, actor: p.id })
+      sound(this.mobs, p, 15, this.time)
+      this.notice(p, '+1 split log', 'pickup')
+    } else if (type === 'relay') {
+      const s = this.signal
+      if (s.end || s.online)
+        return this.notice(p, s.online ? 'Link restored' : 'Maintain the transmission')
+      let installed = false
+      for (const k of ['cell', 'coil'] as const) {
+        if (!s[k] && p.bag[k]) {
+          s[k] = true
+          change(p.bag, k, -1)
+          installed = true
+        }
+      }
+      if (installed)
+        return this.notice(
+          p,
+          'Installed · ' + (s.cell && s.coil ? 'Relay ready' : s.cell ? 'Battery' : 'Tuning coil'),
+          'radio',
+        )
+      if (!s.cell || !s.coil) return this.notice(p, 'Missing ' + (!s.cell ? 'battery' : 'tuning coil'))
+      s.end = this.time + 45
+      this.emit({ kind: 'radio', x: p.x, z: p.z, text: 'Distress call · Stay within 45 m of the relay' })
+      for (let i = 0; i < 8; i++) {
+        const point = this.world.freeSpot(
+          offset(p, (i * Math.PI) / 4, 0, 34 + i * 3),
+          this.rng,
+          4,
+          this.open,
+        )
+        this.mobs.push(creature(this.world, this.nextId++, point, this.rng))
+      }
+      sound(this.mobs, p, 171, this.time)
+    }
+  }
+  command(id: string, c: Command) {
+    const p = this.players.get(id)
+    if (!p || !this.inputs.has(id)) return
+    if (c.type === 'chat') {
+      const msg = c.message
+        .trim()
+        .replace(/[\u0000-\u001f]/g, '')
+        .slice(0, 120)
+      if (msg) this.emit({ kind: 'chat', actor: p.id, text: p.name + ' · ' + msg, x: p.x, z: p.z })
+      return
+    }
+    if (c.type === 'respawn') {
+      if (p.hp > 0) return
+      const pos = this.world.freeSpot(spawn, this.rng, 16, this.open)
+      this.players.set(id, freshSurvivor(id, p.name, pos, this.hardcore))
+      this.inputs.set(id, idle())
+      return
+    }
+    if (p.hp <= 0) return
+    const input = this.inputs.get(id)!
+    p.yaw = input.yaw
+    p.pitch = input.pitch
+    p.aim = input.aim
+    switch (c.type) {
+      case 'equip':
+        this.equip(p, c.weapon)
+        break
+      case 'jump':
+        if (!p.jump && !p.swimming && p.stance === 'stand' && p.stamina > 16 && p.car < 0) {
+          p.vy = 4.98
+          p.stamina -= 16
+        }
+        break
+      case 'fire':
+        this.shoot(p)
+        break
+      case 'reload':
+        this.reload(p)
+        break
+      case 'light':
+        p.light = !p.light
+        this.notice(p, p.light ? 'Light on' : 'Light off', 'light')
+        break
+      case 'drop':
+        this.drop(p, c.item, c.all)
+        break
+      case 'use':
+        this.use(p, c.item)
+        break
+      case 'startFire':
+        this.startFire(p)
+        break
+      case 'bandage':
+        if (!p.bag.bandage && !p.bag.medkit) return this.notice(p, 'No medical supplies')
+        this.use(p, p.bag.bandage ? 'bandage' : 'medkit')
+        break
+      case 'interact':
+        this.activate(p, c.target)
+        break
+      case 'exitCar':
+        this.exit(p)
+        break
+      case 'take':
+        this.take(p, c.id, c.item, c.one)
+        break
+    }
+  }
+  private vitals(p: Player, dt: number, rain: number, air: number) {
+    const rate = (p.moving > 4 && p.car < 0 ? 1.52 : 1) * (this.hardcore ? 1.45 : 1)
+    p.thirst = Math.max(0, p.thirst - dt * rate * 0.074)
+    p.hunger = Math.max(0, p.hunger - dt * rate * 0.052)
+    p.indoors = p.car >= 0 || !!this.world.inside(p)
+    const warm = this.fires.some((f) => distance(p, f) < 5)
+    p.wet = clamp(
+      p.wet +
+        dt *
+          (p.swimming
+            ? 13
+            : warm
+              ? -9
+              : p.indoors
+                ? -1.35
+                : rain > 0.1
+                  ? rain * (p.bag.coat ? 0.048 : 0.24)
+                  : -0.32),
+      0,
+      100,
+    )
+    p.heat = clamp(
+      p.heat +
+        dt *
+          (warm
+            ? 5
+            : p.swimming
+              ? -2.45
+              : p.indoors
+                ? 0.55
+                : 0.004 * (air - 4) +
+                  (p.bag.coat ? 0.085 : 0) +
+                  (p.moving > 4 ? 0.056 : 0) -
+                  p.wet * 0.0023),
+      0,
+      100,
+    )
+    if (p.bleed) p.blood = Math.max(0, p.blood - dt * 0.42 * p.bleed)
+    if (!p.hunger || !p.thirst || !p.heat || p.sick || p.blood < 24) {
+      p.hp = Math.max(
+        0,
+        p.hp -
+          dt *
+            ((!p.hunger ? 0.25 : 0) +
+              (!p.thirst ? 0.42 : 0) +
+              (!p.heat ? 0.75 : 0) +
+              (p.sick ? 0.13 : 0) +
+              (p.blood < 24 ? 0.53 : 0)),
+      )
+    } else if (!p.bleed && p.hunger > 40 && p.thirst > 40 && p.heat > 35 && this.time - p.lastHit > 15) {
+      p.hp = clamp(p.hp + dt * 0.142, 0, 100)
+      p.blood = clamp(p.blood + dt * 0.16, 0, 100)
+    }
+    if (!p.hp || !p.blood)
+      this.kill(
+        p,
+        p.blood < 24
+          ? 'Blood loss'
+          : !p.heat
+            ? 'Hypothermia'
+            : !p.thirst
+              ? 'Dehydration'
+              : p.sick
+                ? 'Infection'
+                : 'Starvation',
+      )
+  }
+  tick(dt = STEP_TIME) {
+    this.time += dt
+    const players: Player[] = []
+    const { rain, air, light } = climate(this.time)
+    for (const [id, input] of this.inputs) {
+      const p = this.players.get(id)!
+      if (p.hp <= 0) continue
+      p.age += dt
+      p.safe = Math.max(0, p.safe - dt)
+      p.attack = Math.max(0, p.attack - dt)
+      if (p.reloading) {
+        p.reloading = Math.max(0, p.reloading - dt)
+        if (p.reloading === 0 && isGun(p.gun)) {
+          const w = guns[p.gun],
+            amount = Math.min(w.capacity - p.loaded[p.gun], p.bag[w.ammo] ?? 0)
+          p.loaded[p.gun] += amount
+          change(p.bag, w.ammo, -amount)
+        }
+      }
+      if (input.fire && (p.gun === 'carbine' || !isGun(p.gun))) this.shoot(p)
+      if (p.car >= 0) {
+        const c = this.cars[p.car]
+        const impact = drive(this.world, c, input, dt, this.open)
+        p.x = c.x
+        p.y = c.y
+        p.z = c.z
+        p.yaw = c.yaw
+        p.moving = Math.abs(c.speed)
+        if (impact > 11) this.damage(p, (impact - 10) * 2.5, 'Vehicle crash', p, false)
+        if (p.moving > 4) {
+          for (const m of this.mobs) if (m.hp > 0 && dist2(c, m) < 2.3 ** 2) this.woundMob(m, p, 125)
+          if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2))
+            sound(this.mobs, c, 58, this.time)
+        }
+      } else movePlayer(this.world, p, input, dt, this.open, this.cars)
+      this.vitals(p, dt, rain, air)
+      if (p.hp > 0) players.push(p)
+    }
+    const brain: Brain = {
+      world: this.world,
+      time: this.time,
+      open: this.open,
+      players,
+      light,
+      rng: this.rng,
+      emit: (m) => this.emit(m),
+      hurt: (p, m) => {
+        if (p.hp <= 0 || p.safe > 0) return
+        this.damage(
+          p,
+          (13 + this.rng() * 6) * (this.hardcore ? 1.35 : 1),
+          'Infected attack',
+          m,
+          this.rng() < 0.38,
+        )
+        if (this.rng() < 0.085) p.sick = true
+      },
+    }
+    for (const m of this.mobs) {
+      if (m.hp <= 0 || players.some((p) => dist2(p, m) < 165 ** 2)) updateMob(m, brain, dt)
+    }
+    if (this.signal.end) {
+      if (!players.some((p) => distance(p, relay) < 45)) {
+        this.signal.end = 0
+        this.emit({ kind: 'radio', ...relay, text: 'Signal lost · Return to the transmitter' })
+      } else if (this.signal.end <= this.time) {
+        this.signal.end = 0
+        this.signal.online = true
+        this.emit({ kind: 'radio', ...relay, text: 'Signal received · Skarn Relay is online' })
+      }
+    }
+    if (Math.floor(this.time) !== Math.floor(this.time - dt)) {
+      this.fires = this.fires.filter((f) => f.expires > this.time)
+      this.caches = this.caches.filter((c) => {
+        if (!c.expires || c.expires > this.time) return true
+        if (c.model !== 'static') return false
+        if (players.some((p) => dist2(p, c) < 45 ** 2)) return true
+        c.bag = contents(this.world.crates[c.id].kind, this.rng)
+        c.expires = 0
+        return true
+      })
+    }
+  }
+}

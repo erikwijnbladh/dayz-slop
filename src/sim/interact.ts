@@ -1,0 +1,149 @@
+import type { View } from './state.ts'
+import { eyePosition } from './state.ts'
+import { bearing, clamp, deltaAngle, distance, offset } from './math.ts'
+import type { Vec, Point } from './math.ts'
+import { relay } from './world.ts'
+import type { World } from './world.ts'
+import { itemKeys, isGun } from './items.ts'
+export interface Interaction {
+  key: string
+  label: string
+  action: string
+  pos: Vec
+  distance: number
+}
+export function findTarget(w: World, v: View, requested?: string): Interaction | null {
+  const p = v.player
+  if (p.car >= 0)
+    return { key: 'exit', label: 'Utility truck', action: 'Exit vehicle', pos: p, distance: 0 }
+  const eye = eyePosition(p)
+  let score = Infinity,
+    best: Interaction | null = null
+  function test(
+    key: string,
+    point: Point,
+    h: number,
+    r: number,
+    label: string,
+    action: string,
+    bias = 0,
+    allow = 0.87,
+  ) {
+    if (requested && key !== requested) return
+    const d = distance(p, point)
+    if (d > r) return
+    const pos = w.at(point, h)
+    if (Math.abs(pos.y - eye.y) > 3.6) return
+    const angle = Math.abs(deltaAngle(p.yaw, bearing(p, pos)))
+    if (!requested && d > 1.25 && angle > (d < 2.35 ? 2.16 : 1.32)) return
+    const priority = d * 0.44 + Math.min(d, 2) * angle + bias
+    if (priority > score) return
+    const length = Math.hypot(pos.y - eye.y, d)
+    const ray = { x: (pos.x - eye.x) / length, y: (pos.y - eye.y) / length, z: (pos.z - eye.z) / length }
+    if (length > 0.1 && w.ray(eye, ray, length, v.open, false) < length - allow) return
+    score = priority
+    best = { key, label, action, pos, distance: d }
+  }
+  for (const cache of v.caches) {
+    const c = cache.model === 'static' ? w.crates[cache.id] : null
+    if (c?.model === 'wreck') {
+      const point = offset(
+        c,
+        c.angle,
+        0,
+        -clamp((c.x - p.x) * Math.sin(c.angle) - (c.z - p.z) * Math.cos(c.angle), -1.6, 1.6),
+      )
+      test(
+        'cache:' + cache.id,
+        point,
+        1.1,
+        3.8,
+        cache.label,
+        itemKeys(cache.bag).length ? 'Search' : 'Empty',
+        0,
+        1.67,
+      )
+    } else {
+      const h = c?.model === 'locker' ? 1.42 : 0.59
+      test(
+        'cache:' + cache.id,
+        cache,
+        h,
+        3,
+        cache.label,
+        itemKeys(cache.bag).length ? 'Search' : 'Empty',
+        0,
+        0.76,
+      )
+    }
+  }
+  for (let i = 0; i < w.doors.length; i++) {
+    test(
+      'door:' + i,
+      w.doors[i],
+      1.42,
+      2.52,
+      'Door',
+      v.open[i] ? 'Close' : 'Open',
+      v.open[i] ? 1.45 : 0.08,
+      0.25,
+    )
+  }
+  for (let i = 0; i < w.wells.length; i++)
+    test('well:' + i, w.wells[i], 1.14, 2.5, 'Water pump', 'Drink')
+  for (const car of v.cars)
+    test(
+      'truck:' + car.id,
+      car,
+      1.25,
+      3.75,
+      'Utility truck',
+      car.driver ? 'Occupied' : car.fuel < 1 ? 'Needs fuel' : 'Drive',
+      0,
+      0.2,
+    )
+  for (const f of v.fires)
+    test('fire:' + f.id, f, 0.55, 2.7, 'Campfire', p.bag.raw ? 'Cook venison' : 'Warm hands')
+  test(
+    'relay',
+    relay,
+    1.45,
+    3.3,
+    'Skarn Relay',
+    v.signal.online
+      ? 'Broadcasting'
+      : v.signal.end
+        ? 'Transmitting'
+        : v.signal.cell && v.signal.coil
+          ? 'Send distress call'
+          : 'Install components',
+    0,
+    1.1,
+  )
+  if (p.gun === 'axe') {
+    w.trunks.query(p.x - 2.6, p.z - 2.6, p.x + 2.6, p.z + 2.6, (t) => {
+      test('tree', t, 1, 2.5, 'Spruce', 'Chop wood', 1.25)
+    })
+  }
+  return best
+}
+export function objective(view: View) {
+  const { signal, player } = view
+  if (signal.online) return 'Radio online · Free roam'
+  if (signal.end) return 'Defend the relay · ' + Math.ceil(signal.end - view.time) + 's'
+  if (!signal.cell && !player.bag.cell) return 'Find the battery at Havn Pier'
+  if (!signal.coil && !player.bag.coil) return 'Find the coil at Fort Kald'
+  if (signal.cell && signal.coil) return 'Send a distress call at Skarn'
+  return 'Restore power at Skarn Relay'
+}
+export function contextualHint(view: View) {
+  const p = view.player
+  if (p.bleed) return 'Bleeding · Use a bandage'
+  if (p.sick) return 'Infected · Find antibiotics'
+  if (p.heat < 26) return 'Freezing · Seek shelter or a fire'
+  if (p.thirst < 19) return 'Dehydrated · Find a water pump'
+  if (p.hunger < 19) return 'Starving · Eat food'
+  if (p.swimming) return 'Cold water · Get to shore'
+  if (isGun(p.gun) && !p.loaded[p.gun] && !p.reloading) return 'Empty magazine · R to reload'
+  return ''
+}

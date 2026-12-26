@@ -1,0 +1,212 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Game } from '../src/sim/game.ts'
+import { World, relay } from '../src/sim/world.ts'
+import { roads } from '../src/sim/terrain.ts'
+import { distance, offset } from '../src/sim/math.ts'
+import { findTarget } from '../src/sim/interact.ts'
+import { idle } from '../src/sim/state.ts'
+import { parsePacket } from '../src/sim/protocol.ts'
+import { capacity, itemKeys, weight } from '../src/sim/items.ts'
+import { creature } from '../src/sim/ai.ts'
+
+const w = new World()
+function setup(full = false) {
+  const game = new Game(w, false, undefined, 366)
+  if (!full) game.mobs = []
+  const p = game.join('one', 'Marta')
+  const input = game.inputs.get(p.id)!
+  const advance = (seconds: number) => {
+    for (let i = 0; i < Math.round(seconds * 30); i++) game.tick()
+  }
+  return { game, p, input, advance }
+}
+test('driving lane free of fixed objects, doors and supply caches accessible', () => {
+  const { game, p } = setup()
+  for (const path of roads)
+    for (let k = 1; k < path.length; k++) {
+      const a = path[k - 1],
+        b = path[k],
+        length = distance(a, b)
+      for (let d = 0; d < length; d += 0.65) {
+        const x = a.x + ((b.x - a.x) * d) / length,
+          z = a.z + ((b.z - a.z) * d) / length,
+          y = w.ground(x, z)
+        assert.ok(!w.blocked(x, z, y, 0.94, 1.71, game.open), 'Road blocked at ' + x + ' ' + z)
+      }
+    }
+  game.open.fill(true)
+  for (const house of w.houses) {
+    const door = w.doors[house.id]
+    for (let i = -1.87; i < 2.1; i += 0.12) {
+      const at = w.at(offset(door, house.yaw, 0, i))
+      assert.ok(!w.blocked(at.x, at.z, at.y, 0.33, 1.77, game.open), 'Blocked doorway ' + house.id)
+    }
+  }
+  for (const cache of game.caches) {
+    let reachable = false
+    for (let n = 0; n < 18; n++) {
+      p.yaw = (n * Math.PI) / 9
+      Object.assign(p, w.at(offset(cache, p.yaw, 0, -1.32)))
+      if (
+        !w.blocked(p.x, p.z, p.y, 0.34, 1.75, game.open) &&
+        findTarget(w, game.view(p.id), 'cache:' + cache.id)
+      ) {
+        reachable = true
+        break
+      }
+    }
+    assert.ok(reachable, 'Unreachable cache ' + cache.id)
+  }
+})
+test('first road interaction, contents, magazine reload and solo save round trip', () => {
+  const { game, p, input, advance } = setup()
+  input.forward = 1
+  advance(1.7)
+  const target = findTarget(w, game.view(p.id))
+  assert.equal(target?.label, 'Travel bag')
+  advance(0.99)
+  input.forward = 0
+  game.command(p.id, { type: 'take', id: w.crates.find((c) => c.kind === 'starter')!.id })
+  assert.equal(p.bag.axe, 1)
+  assert.equal(p.bag.rounds, 5)
+  game.command(p.id, { type: 'reload' })
+  advance(3)
+  assert.equal(p.loaded.rifle, 5)
+  assert.equal(p.bag.rounds, 3)
+  const next = new Game(w, false, JSON.parse(JSON.stringify(game.save())))
+  assert.deepEqual(next.join(p.id, p.name), p)
+  assert.equal(next.time, game.time)
+})
+test('one cache cannot be taken remotely, duplicated or overloaded', () => {
+  const { game, p } = setup()
+  const c = game.caches.find((c) => c.bag.coil)!
+  game.command(p.id, { type: 'take', id: c.id })
+  assert.ok(!p.bag.coil)
+  const house = w.inside(c)!
+  Object.assign(p, w.at(offset(c, house.yaw, -1.1, 0)))
+  const other = game.join('two', 'Other')
+  Object.assign(other, w.at(p))
+  game.command(p.id, { type: 'take', id: c.id })
+  game.command(other.id, { type: 'take', id: c.id })
+  assert.equal(p.bag.coil, 1)
+  assert.ok(!other.bag.coil)
+  c.bag = { fuel: 15 }
+  game.command(p.id, { type: 'take', id: c.id })
+  assert.ok(weight(p.bag) <= capacity(p.bag))
+  assert.ok((c.bag.fuel ?? 0) > 0)
+})
+test('server tracks living and fallen survivors, gear and respawning independently', () => {
+  const { game, p, input } = setup()
+  const other = game.join('two', 'Other')
+  Object.assign(other, w.at({ x: 0, z: p.z - 6 }))
+  p.safe = other.safe = 0
+  input.aim = true
+  input.pitch = Math.atan2(other.y - p.y, 6)
+  game.command(p.id, { type: 'fire' })
+  assert.equal(other.hp, 0)
+  assert.equal(p.pvp, 1)
+  const body = game.caches.find((c) => c.model === 'corpse')!
+  assert.equal(body.bag.rifle, 1)
+  assert.equal(body.bag.rounds, 3)
+  assert.equal(itemKeys(other.bag).length, 0)
+  game.command(other.id, { type: 'respawn' })
+  assert.equal(game.view(other.id).player.hp, 100)
+  assert.equal(p.pvp, 1)
+})
+test('predator notices sound, strikes, can be killed and drops supplies', () => {
+  const { game, p, input, advance } = setup()
+  const m = creature(w, 452, { x: 0, z: p.z - 8 }, game.rng)
+  m.yaw = Math.PI
+  m.timer = 0
+  game.mobs = [m]
+  p.safe = 0
+  advance(3.2)
+  assert.ok(p.hp < 100)
+  input.pitch = -0.12
+  input.aim = true
+  game.command(p.id, { type: 'fire' })
+  assert.equal(m.hp, 0)
+  assert.equal(p.kills, 1)
+  assert.equal(p.loaded.rifle, 2)
+  assert.ok(game.events.some((e) => e.kind === 'attack'))
+})
+test('closed doors stop shots and movement until opened', () => {
+  const { game, p } = setup()
+  const b = w.houses[0],
+    door = w.doors[b.id]
+  Object.assign(p, w.at(offset(door, b.yaw, 0, 1.45)))
+  const dest = w.at(offset(door, b.yaw, 0, -1.45))
+  const clear = () => w.clear({ ...p, y: p.y + 1.4 }, { ...dest, y: dest.y + 1.4 }, game.open)
+  assert.ok(!clear())
+  game.command(p.id, { type: 'interact', target: 'door:0' })
+  assert.ok(game.open[0])
+  assert.ok(clear())
+  game.command(p.id, { type: 'interact', target: 'door:0' })
+  assert.ok(!clear())
+})
+test('medical supplies, campfire and crafting consume resources once', () => {
+  const { game, p, advance } = setup()
+  p.bleed = 2
+  p.hp = 44
+  advance(5)
+  assert.ok(p.blood < 100)
+  game.command(p.id, { type: 'bandage' })
+  assert.equal(p.bleed, 0)
+  assert.equal(p.hp, 52)
+  assert.ok(!p.bag.bandage)
+  Object.assign(p.bag, { wood: 2, matches: 1, raw: 1, cloth: 2 })
+  game.command(p.id, { type: 'startFire' })
+  game.command(p.id, { type: 'startFire' })
+  assert.equal(game.fires.length, 1)
+  game.command(p.id, { type: 'use', item: 'raw' })
+  assert.ok(p.bag.steak && !p.bag.raw)
+  game.command(p.id, { type: 'use', item: 'cloth' })
+  assert.equal(p.bag.bandage, 1)
+  assert.ok(!p.bag.cloth)
+})
+test('ignition, driving, stopping, and exiting a truck', () => {
+  const { game, p, input, advance } = setup()
+  const car = game.cars[0]
+  Object.assign(p, w.at(offset(car, 0, -1.9, 0)))
+  const fuel = car.fuel,
+    z = car.z
+  game.command(p.id, { type: 'interact', target: 'truck:0' })
+  input.forward = 1
+  advance(2)
+  assert.equal(p.car, 0)
+  assert.ok(car.fuel < fuel)
+  assert.ok(car.z < z - 5)
+  advance(0.99)
+  input.forward = 0
+  advance(2.5)
+  game.command(p.id, { type: 'exitCar' })
+  assert.equal(p.car, -1)
+  assert.equal(car.driver, '')
+})
+test('two components start a timed relay defence, signal stays active after saving', () => {
+  const { game, p, advance } = setup()
+  Object.assign(p, w.at({ x: relay.x, z: relay.z + 2.2 }))
+  p.bag.cell = 1
+  p.bag.coil = 1
+  for (let i = 0; i < 2; i++) game.command(p.id, { type: 'interact', target: 'relay' })
+  assert.equal(game.signal.end, 45)
+  assert.ok(!p.bag.cell && !p.bag.coil)
+  assert.equal(game.mobs.length, 8)
+  game.mobs = []
+  advance(46)
+  assert.ok(game.signal.online)
+  assert.equal(new Game(w, false, game.save()).signal.online, true)
+})
+test('inputs from a network client are validated and limited', () => {
+  assert.equal(parsePacket('not-json'), null)
+  assert.equal(parsePacket('{"kind":"action","command":{"type":"use","item":"junk"}}'), null)
+  const ctrl = parsePacket(
+    JSON.stringify({ kind: 'control', control: { ...idle(), forward: 500, pitch: 2 }, seq: 12 }),
+  )
+  assert.equal(ctrl?.kind, 'control')
+  if (ctrl?.kind === 'control') {
+    assert.equal(ctrl.control.forward, 1)
+    assert.ok(ctrl.control.pitch < 1.6)
+  }
+})
