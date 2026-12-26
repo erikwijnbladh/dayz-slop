@@ -390,12 +390,10 @@ export class Game {
       return
     }
     p.looted += n
-    const kind = c.model === 'static' ? this.world.crates[c.id].kind : null
-    if ((kind === 'cell' || kind === 'coil') && !c.bag[kind]) c.expires ||= this.time + 430
-    if (!itemKeys(c.bag).length) {
-      if (c.model === 'static') c.expires = this.time + 430
-      else if (c.model !== 'stash') this.caches = this.caches.filter((cache) => cache.id !== c.id)
-    }
+    // A duplicate gun left in a building shouldn't exhaust its supplies forever.
+    if (c.model === 'static') c.expires = this.time + 430
+    else if (c.model !== 'stash' && !itemKeys(c.bag).length)
+      this.caches = this.caches.filter((cache) => cache.id !== c.id)
     if (part) this.notice(p, part + ' recovered · Check the radio log on your map', 'radio')
     else this.notice(p, '+' + n + ' ' + (item ? items[item].name : 'supplies'), 'pickup')
   }
@@ -1118,18 +1116,14 @@ export class Game {
         if (players.some((p) => dist2(p, c) < 45 ** 2)) return true
         const kind = this.world.crates[c.id].kind
         const part = kind === 'cell' || kind === 'coil' ? kind : null
-        // A missing component must remain obtainable after a player's death or disconnect,
-        // even if the original container still holds other items.
-        if (!itemKeys(c.bag).length) c.bag = contents(kind, this.rng)
-        if (part) {
-          if (this.signal[part] || players.some((p) => p.bag[part])) delete c.bag[part]
-          else c.bag[part] = 1
-          if (!this.signal[part] && !c.bag[part]) {
-            c.expires = this.time + 90
-            return true
-          }
-        }
+        c.bag = contents(kind, this.rng)
         c.expires = 0
+        // Keep a part obtainable if its carrier dies or disconnects. Only
+        // check again while it is in transit, never after installation.
+        if (part && (this.signal[part] || players.some((p) => p.bag[part]))) {
+          delete c.bag[part]
+          if (!this.signal[part]) c.expires = this.time + 90
+        }
         return true
       })
     }

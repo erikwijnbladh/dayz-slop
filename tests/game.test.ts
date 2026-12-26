@@ -79,6 +79,31 @@ test('first road interaction, contents, magazine reload and solo save round trip
   assert.deepEqual(next.join(p.id, p.name), p)
   assert.equal(next.time, game.time)
 })
+test('partly searched supplies refresh after the last visitor leaves, including after a restart', () => {
+  const { game, p, input, advance } = setup()
+  const id = w.crates.find((c) => c.kind === 'starter')!.id
+  const stock = { ...game.caches[id].bag }
+  input.forward = 1
+  advance(2.69)
+  input.forward = 0
+  game.command(p.id, { type: 'take', id, item: 'rounds' })
+  assert.equal(p.bag.rounds, 5)
+  assert.ok(!game.caches[id].bag.rounds && game.caches[id].bag.axe)
+  const next = new Game(w, false, JSON.parse(JSON.stringify(game.save())))
+  const survivor = next.join(p.id, p.name)
+  const visitor = next.join('two', 'John')
+  Object.assign(visitor, w.at(survivor))
+  Object.assign(survivor, w.at({ x: 0, z: 393 }))
+  next.time = 438.99
+  next.tick()
+  assert.ok(!next.caches[id].bag.rounds)
+  next.leave(visitor.id)
+  next.time = 439.99
+  next.tick()
+  assert.deepEqual(next.caches[id].bag, stock)
+  assert.equal(next.caches[id].expires, 0)
+  assert.equal(survivor.bag.rounds, 5)
+})
 test('one cache cannot be taken remotely, duplicated or overloaded', () => {
   const { game, p } = setup()
   const c = game.caches.find((c) => c.bag.coil)!

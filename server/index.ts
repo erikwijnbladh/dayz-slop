@@ -56,7 +56,7 @@ const peers = new Map<WebSocket, Peer>()
 const saved: PersistentData | undefined =
   !ephemeral && existsSync(savePath) ? JSON.parse(readFileSync(savePath, 'utf8')) : undefined
 const sessions = new Map<string, string>(saved?.sessions)
-const game = new Game(new World(), false, saved?.game)
+const game = new Game(new World(), process.env.HARDCORE === '1', saved?.game)
 // A disconnected driver's seat must never remain occupied across a server restart.
 for (const id of game.players.keys()) game.leave(id)
 function persist() {
@@ -81,7 +81,14 @@ const server = createServer((req, res) => {
   }
   if (path === '/status') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify({ version: PROTOCOL, players: game.inputs.size, limit: MAX_PLAYERS }))
+    res.end(
+      JSON.stringify({
+        version: PROTOCOL,
+        players: game.inputs.size,
+        limit: MAX_PLAYERS,
+        hardcore: game.hardcore,
+      }),
+    )
     return
   }
   if (vite) {

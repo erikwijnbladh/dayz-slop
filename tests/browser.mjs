@@ -19,7 +19,7 @@ const executablePath =
 const storage = 'greyhaven.solo.v' + SAVE_VERSION
 const errors = []
 const server = spawn(process.execPath, ['server/index.ts'], {
-  env: { ...process.env, PORT: '0', HOST: '127.0.0.1', EPHEMERAL: '1' },
+  env: { ...process.env, PORT: '0', HOST: '127.0.0.1', EPHEMERAL: '1', HARDCORE: '1' },
 })
 server.stderr.pipe(process.stderr)
 let browser, peer, page
@@ -325,7 +325,7 @@ try {
   console.log('Passed death, respawn and hardcore gear recovery')
 
   await click('online')
-  await text('#server-stat', 'Online')
+  await text('#server-stat', 'Hardcore')
   await page.locator('#callsign').fill('Nora')
   await page.locator('#armbands input[value=Blue]').check()
   await noOverflow()
@@ -335,13 +335,14 @@ try {
   await text('#online', 'Chat')
   peer = new WebSocket(url.replace('http', 'ws') + '/live')
   await once(peer, 'open')
-  let band, waved
+  let band, waved, weapon
   peer.on('message', (data) => {
     const packet = JSON.parse(data.toString())
     if (packet.kind !== 'frame') return
     const nora = packet.view.others.find((p) => p.name === 'Nora')
     if (nora) {
       band = nora.band
+      weapon = nora.gun
       if (nora.waving) waved = true
     }
   })
@@ -357,6 +358,7 @@ try {
   await hit('Enter')
   await text('#radio-chat', 'Nora · On my way')
   assert.equal(band, 'Blue')
+  assert.equal(weapon, 'hands')
   assert.ok(waved)
   await shot('shared')
   await pauseAndExit()

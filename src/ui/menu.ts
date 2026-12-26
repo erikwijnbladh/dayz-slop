@@ -104,7 +104,8 @@ export function networkMenu() {
         Number(data.players) +
         ' / ' +
         Number(data.limit) +
-        ' players'
+        ' players · ' +
+        (data.hardcore ? 'Hardcore' : 'Standard')
     })
     .catch(() => (stat.textContent = 'Server unreachable · Solo still available'))
 }
@@ -261,7 +262,7 @@ export function guide() {
       <h4>The last relay · Optional</h4>
       <p>Survive for as long as you can. For extra supplies, find the battery in the port warehouse and the tuning coil in the fort barracks. Install both at Skarn. Stay on foot within 45 m for 45 seconds. Watch for a parachute above the drop zone. Anyone can loot the relief supplies.</p>
       <h4>Saving</h4>
-      <p>Solo play saves to this browser. ${standalone ? 'Keep the game file in the same folder to preserve your save.' : 'Multiplayer saves on the host.'} Dying leaves your equipment where you fell. Fresh supplies return to unattended, empty containers over time.</p>
+      <p>Solo play saves to this browser. ${standalone ? 'Keep the game file in the same folder to preserve your save.' : 'Multiplayer saves on the host.'} Dying leaves your equipment where you fell. Fresh supplies return to unattended containers after seven minutes. Stashes keep only what you leave inside.</p>
     </div>
     <div class="actions">${button('back', 'Back', 'ArrowLeft')}</div>`,
     'manual',

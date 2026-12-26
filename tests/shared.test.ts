@@ -43,7 +43,7 @@ test(
     const start = async () => {
       const child = spawn(process.execPath, [resolve('server/index.ts')], {
         cwd,
-        env: { ...process.env, PORT: '0', HOST: '127.0.0.1', EPHEMERAL: '0' },
+        env: { ...process.env, PORT: '0', HOST: '127.0.0.1', EPHEMERAL: '0', HARDCORE: '1' },
       })
       child.stderr.pipe(process.stderr)
       processes.add(child)
@@ -134,6 +134,8 @@ test(
     const back = await connect('Mo', 'player-one')
     const other = await connect('Alma', 'player-two')
     const restored = (await back.frame((f) => f.view.onlineCount === 2)).view
+    // The host's preference for new games must not overwrite an existing coast.
+    assert.equal(restored.hardcore, false)
     assert.equal(restored.player.id, 'one')
     assert.equal(restored.player.car, -1)
     assert.equal(restored.cars[0].driver, '')

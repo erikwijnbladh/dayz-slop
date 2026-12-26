@@ -27,7 +27,7 @@ test(
   async (t) => {
     const port = await localPort()
     const child = spawn(process.execPath, ['server/index.ts', '--dev'], {
-      env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', EPHEMERAL: '1' },
+      env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', EPHEMERAL: '1', HARDCORE: '0' },
     })
     child.stderr.pipe(process.stderr)
     const sockets: WebSocket[] = []
@@ -92,6 +92,8 @@ test(
     assert.equal(resumed.first.view.player.id, pair.view.player.id)
     assert.equal(resumed.first.view.player.loaded.rifle, 2)
     const status = await fetch('http://127.0.0.1:' + port + '/status')
-    assert.equal((await status.json()).players, 2)
+    const stats = await status.json()
+    assert.equal(stats.players, 2)
+    assert.equal(stats.hardcore, false)
   },
 )

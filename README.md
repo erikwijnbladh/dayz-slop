@@ -63,9 +63,11 @@ Run one server with `npm start` after building. Other players on a trusted LAN c
 Pick an armband colour before joining so you can recognise friends at a distance. Anyone can wear any colour. Press **G** to wave or **Enter** to message everyone. Touchscreens have dedicated buttons for both. To help a bleeding survivor, face them at close range and press **E**. This uses a bandage from your own pack, or a medkit if you have no bandages.
 
 - The server binds to `0.0.0.0` by default. Set `HOST=127.0.0.1` for local-only play, or `PORT` to change ports. The status route is `/status` and the WebSocket endpoint is `/live`.
+- Set `HARDCORE=1` when starting a **new** server world for unarmed starts and harsher conditions. The multiplayer screen displays the current difficulty. Existing worlds keep the difficulty they were created with.
 - Use the production server for shared games. This alpha is intended for trusted groups. Anyone who can reach the server can join. Protect access and use TLS with WebSocket support before hosting outside a trusted network.
 - The server autosaves to `.runtime/coast.json` every 15 seconds while occupied, on last disconnect and on graceful shutdown. Stop the process before backing up or restoring that file. Keep the directory private. `EPHEMERAL=1` runs a temporary world without loading or writing it.
 - A solo game autosaves to the browser every eight seconds and on exit. Solo play pauses in menus. The shared world continues while anyone is connected, even if they are looking at their map.
+- Ordinary supply containers refill 7 minutes and 10 seconds after the last item was taken, once no living survivor is within 45 metres. Stashes only contain what players leave inside.
 - Death leaves your gear at the scene for 20 minutes of world time. In deep water, the bag floats on the surface. Respawning keeps the current island. A full day takes 48 real minutes.
 
 ![The transmitter calls in a shared supply drop](docs/skarn.jpg)
