@@ -180,6 +180,8 @@ export class Hud {
     this.rain(view.time, p.indoors || !prefs.motion ? 0 : weather.rain)
     if (!this.visible || p.hp <= 0) return
     $('#hud').classList.toggle('is-touch', prefs.touch)
+    $('#hud').classList.toggle('fishing', !!p.cast)
+    $('#hud').classList.toggle('bite', !!p.cast && p.cast.bite <= view.time)
     this.transmission(view)
     const where = localDistrict(p.x, p.z)
     this.set(

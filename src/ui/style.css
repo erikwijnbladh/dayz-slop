@@ -1091,6 +1091,111 @@ kbd {
   border-top: 1px solid var(--hair);
   padding-top: 17px;
 }
+/* Keep the selected item and its actions visible beside the inventory at
+   typical laptop heights. Short displays can still scroll the panel. */
+@media (min-width: 721px) {
+  .pack-grid .secondary {
+    display: flex;
+    flex-direction: column;
+  }
+  .pack-grid:not(.searching) .detail {
+    order: -1;
+    margin: 0 0 16px;
+  }
+  .inventory .field .note {
+    margin-top: 10px;
+  }
+  .inventory .small-action {
+    margin-top: 8px;
+  }
+  .inventory .pack-list:not(.loot-list) {
+    max-height: clamp(215px, calc(100vh - 322px), 450px);
+  }
+  .inventory .loot-list {
+    max-height: clamp(90px, calc(100vh - 550px), 195px);
+  }
+  .inventory .panel-body {
+    padding-block: 18px;
+  }
+  .inventory .panel > header {
+    padding-block: 14px;
+  }
+  .inventory #pack-stats {
+    margin-bottom: 18px;
+  }
+  .inventory .detail p {
+    min-height: 42px;
+  }
+  .inventory .detail {
+    padding: 13px 15px;
+  }
+  .inventory .detail .actions {
+    margin-top: 10px;
+  }
+  .inventory .detail .pack-title {
+    margin: 0 0 6px;
+  }
+  .inventory .shortcut-bar {
+    margin-top: 13px;
+    padding-top: 11px;
+  }
+  #modal.inventory:not([hidden]) ~ #alerts {
+    top: 28px;
+    bottom: auto;
+    width: min(340px, 42vw);
+  }
+  #modal.inventory:not([hidden]) ~ #alerts .toast {
+    font-size: 11px;
+    padding: 7px 9px;
+  }
+  #modal.inventory:not([hidden]) ~ #alerts .toast:not(:last-child) {
+    display: none;
+  }
+}
+@media (min-width: 721px) and (max-height: 776px) {
+  .inventory .panel > header {
+    padding-block: 8px;
+  }
+  .inventory .panel-body {
+    padding-block: 14px;
+  }
+  .inventory .recipes .item {
+    min-height: 40px;
+  }
+  .inventory .field .note {
+    font-size: 10px;
+  }
+  .inventory .item-title {
+    font-size: 17px;
+    gap: 2px;
+  }
+  .inventory .field .pack-title {
+    margin-bottom: 8px;
+  }
+  .inventory .detail {
+    padding: 10px 13px;
+  }
+  .inventory .shortcut-bar {
+    margin-top: 9px;
+    padding-top: 9px;
+  }
+}
+#hud.fishing #interact {
+  top: auto;
+  bottom: 12%;
+  transform: translateX(-50%);
+}
+#hud.fishing.is-touch #interact {
+  bottom: auto;
+  top: 30%;
+}
+#hud.fishing.bite #interact > div {
+  border-color: var(--orange);
+  background: #161708e6;
+}
+#hud.fishing.bite #interact b {
+  color: var(--bright);
+}
 .map .panel {
   width: min(1070px, 100%);
 }
