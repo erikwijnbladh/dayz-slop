@@ -4,7 +4,8 @@ import type { Materials } from './geometry.ts'
 import { weapon } from './arms.ts'
 import { Distant } from './distant.ts'
 import { clamp, deltaAngle, dist2 } from '../sim/math.ts'
-import type { Animal, Survivor, View } from '../sim/state.ts'
+import { armbands, isArmband } from '../sim/state.ts'
+import type { Animal, Survivor, View, Peer, Player } from '../sim/state.ts'
 import type { Weapon } from '../sim/items.ts'
 import { isGun } from '../sim/items.ts'
 
@@ -91,21 +92,43 @@ function torso(m: Materials, skin: number, infected: boolean) {
       a.cylinder(0, 0.208, 0, 0.184, 0.181, 0.019, 0xaba689)
     }
   } else {
-    // Raised hood, hiking pack, compression straps and bedroll.
+    // Hood and shoulder straps.
     a.ellipse(0, 0.511, 0.054, 0.182, 0.123, 0.169, 0x434c41)
-    a.box(0, 0.28, 0.22, 0.355, 0.49, 0.211, 0x4e533d)
-    a.ellipse(0, 0.494, 0.244, 0.189, 0.105, 0.137, 0x57593d)
-    a.box(0, 0.284, 0.33, 0.324, 0.212, 0.121, 0x5a5b44)
-    a.box(0, 0.374, 0.39, 0.337, 0.062, 0.025, 0x626346)
-    a.cylinder(0, 0.062, 0.277, 0.089, 0.089, 0.458, 0x736c58, 'plain', [0, 0, HALF])
-    for (const s of [-1, 1]) {
-      a.box(0.118 * s, 0.334, 0.406, 0.035, 0.309, 0.031, 0x302d22)
-      a.box(0.118 * s, 0.351, 0.429, 0.04, 0.031, 0.019, 0x686b55)
-      a.box(0.18 * s, 0.272, 0.227, 0.098, 0.244, 0.161, 0x41452e)
-      a.box(0.121 * s, 0.465, 0.126, 0.044, 0.154, 0.272, 0x363c2c, 'plain', [0.14, 0, 0])
-      a.torus(0.137 * s, 0.059, 0.275, 0.093, 0.014, shoe, 'plain', [0, HALF, 0])
-    }
-    a.box(0.223, 0.312, 0.271, 0.027, 0.063, 0.078, 0xe56e2b)
+    for (const s of [-1, 1])
+      a.box(0.133 * s, 0.372, -0.154, 0.035, 0.28, 0.05, 0x444732, 'plain', [0.13, 0, 0])
+  }
+  return a.finish()
+}
+function packModel(m: Materials) {
+  const a = new Model(m)
+  a.box(0, 0.28, 0.22, 0.355, 0.49, 0.211, 0x4e533d)
+  a.ellipse(0, 0.494, 0.244, 0.189, 0.105, 0.137, 0x57593d)
+  a.box(0, 0.284, 0.33, 0.324, 0.212, 0.121, 0x5a5b44)
+  a.box(0, 0.374, 0.39, 0.337, 0.062, 0.025, 0x626346)
+  a.cylinder(0, 0.062, 0.277, 0.089, 0.089, 0.458, 0x736c58, 'plain', [0, 0, HALF])
+  for (const s of [-1, 1]) {
+    a.box(0.118 * s, 0.334, 0.406, 0.035, 0.309, 0.031, 0x302d22)
+    a.box(0.118 * s, 0.351, 0.429, 0.04, 0.031, 0.019, 0x686b55)
+    a.box(0.18 * s, 0.272, 0.227, 0.098, 0.244, 0.161, 0x41452e)
+    a.box(0.121 * s, 0.465, 0.126, 0.044, 0.154, 0.272, 0x363c2c, 'plain', [0.14, 0, 0])
+    a.torus(0.137 * s, 0.059, 0.275, 0.093, 0.014, shoe, 'plain', [0, HALF, 0])
+  }
+  a.box(0.223, 0.312, 0.271, 0.027, 0.063, 0.078, 0xe56e2b)
+  return a.finish()
+}
+function vestModel(m: Materials) {
+  const a = new Model(m)
+  for (const s of [-1, 1]) {
+    a.box(0, 0.325, s * 0.161, 0.366, 0.347, 0.117, 0x383c36)
+    for (const k of [-1, 1])
+      a.box(k * 0.132, 0.477, s * 0.103, 0.069, 0.156, 0.095, 0x3e4543, 'plain', [-s * 0.52, 0, 0])
+    for (let n = 0; n < 4; n++) a.box(0, 0.189 + n * 0.069, s * 0.224, 0.33, 0.02, 0.018, 0x525651)
+  }
+  a.box(0, 0.427, -0.229, 0.136, 0.053, 0.014, 0x252825)
+  for (let n = -1; n <= 1; n++) {
+    a.box(n * 0.102, 0.222, -0.265, 0.088, 0.145, 0.081, 0x505344)
+    a.box(n * 0.102, 0.254, -0.309, 0.096, 0.054, 0.024, 0x5f6252)
+    a.box(n * 0.102, 0.237, -0.327, 0.021, 0.022, 0.009, 0x2a2a27)
   }
   return a.finish()
 }
@@ -169,8 +192,17 @@ export function human(m: Materials, skin: number, infected: boolean) {
   root.add(body)
   const arms = [],
     legs = []
+  const bands = new T.MeshLambertMaterial()
+  const pack = infected ? null : packModel(m),
+    vest = infected ? null : vestModel(m)
+  if (pack && vest) body.add(pack, vest)
   for (const side of [-1, 1]) {
     const arm = limb(m, side, true, skin, infected)
+    if (!infected) {
+      const strip = new T.Mesh(new T.CylinderGeometry(0.089, 0.081, 0.107, 12), bands)
+      strip.position.set(0, -0.139, 0)
+      arm.root.add(strip)
+    }
     body.add(arm.root)
     arms.push(arm)
     const leg = limb(m, side, false, skin, infected)
@@ -180,7 +212,18 @@ export function human(m: Materials, skin: number, infected: boolean) {
   const mount = new T.Group()
   mount.position.set(0.131, 0.342, -0.36)
   body.add(mount)
-  return { root, body, head, arms, legs, mount }
+  return { root, body, head, arms, legs, mount, bands, pack, vest }
+}
+export function outfit(rig: ReturnType<typeof human>, e: Peer | Player, inside = false) {
+  const band = isArmband(e.band) ? e.band : 'Olive'
+  rig.bands.color.set(armbands[band])
+  if (rig.vest) rig.vest.visible = 'bag' in e ? !!e.bag.armor : e.vest
+  if (rig.pack) {
+    rig.pack.visible = !inside
+    const large = 'bag' in e ? !!e.bag.pack : e.pack
+    rig.pack.scale.setScalar(large ? 1.15 : 0.8)
+    rig.pack.position.set(0, large ? 0 : 0.086, large ? 0.035 : 0.078)
+  }
 }
 function deer(m: Materials) {
   const root = new T.Group()
@@ -299,8 +342,9 @@ export class Actors {
     this.rigs.set(id, rig)
     return rig
   }
-  private pose(r: Rig, e: Animal | Survivor, dt: number, time: number) {
+  private pose(r: Rig, e: Animal | Player | Peer, dt: number, time: number) {
     const infected = 'kind' in e
+    const swim = !infected && e.swimming
     const speed = infected ? e.speed : e.moving
     const dead = e.hp <= 0
     const crouch = !infected && e.stance === 'crouch',
@@ -314,8 +358,9 @@ export class Actors {
     r.timeDead = dead ? Math.min(r.timeDead + dt, 0.56) : 0
     const fall = clamp(r.timeDead * 2)
     const base = infected && e.kind === 'deer' ? r.deer!.root : r.body!.root
-    base.rotation.x = prone ? -1.49 : fall * 1.52
-    base.position.y = prone ? 0.19 : fall * 0.167
+    base.rotation.x = swim ? -0.89 : prone ? -1.49 : fall * 1.52
+    base.position.y = swim ? 0.354 : prone ? 0.19 : fall * 0.167
+    r.shadow.visible = !swim
     if (r.deer) {
       r.deer.legs.forEach(
         (l, i) => (l.rotation.x = Math.sin(r.phase + (i === 0 || i === 3 ? 0 : PI)) * stride * 0.71),
@@ -326,12 +371,22 @@ export class Actors {
     const { head, arms, legs, body, mount } = r.body!
     body.rotation.x = infected
       ? -0.17 - run * 0.165 + Math.sin(time * 3 + e.id) * 0.06 + e.hit * 2.35
-      : -0.065 - e.pitch * 0.48
+      : swim
+        ? 0.115
+        : prone
+          ? 0.43 + e.pitch * 0.24
+          : -0.065 + e.pitch * 0.45
     body.rotation.z = infected ? Math.cos(r.phase) * 0.046 + 0.041 : 0
     body.position.y =
       (prone ? 0.04 : dead ? 0.22 : crouch ? 0.633 : 0.888) +
       Math.abs(Math.cos(r.phase)) * 0.044 * stride
-    head.rotation.x = infected ? 0.08 + Math.sin(time * 3 + e.id) * 0.062 : e.pitch * 0.56
+    head.rotation.x = infected
+      ? 0.08 + Math.sin(time * 3 + e.id) * 0.062
+      : swim
+        ? 0.83
+        : prone
+          ? 1 + e.pitch * 0.48
+          : e.pitch * 0.56
     head.rotation.z = infected ? 0.18 * Math.sin(e.id * 0.857) : 0
     for (let i = 0; i < 2; i++) {
       const side = i * 2 - 1,
@@ -351,14 +406,26 @@ export class Actors {
         arm.joint.rotation.x = 0.31 + 0.23 * Math.sin(time * 2.7 + side)
       } else {
         const armed = e.gun !== 'hands'
+        arm.joint.rotation.z = 0
         arm.root.rotation.x = armed ? (i ? 0.52 : 0.89) : 0.22 - angle * 0.5
         arm.root.rotation.z = armed ? side * 0.18 : side * 0.09
         arm.root.rotation.y = armed ? (i ? 0.21 : -0.53) : 0
         arm.joint.rotation.x = armed ? (i ? 1.75 : 1.04) : 0.34
         if (armed && !isGun(e.gun)) arm.root.rotation.x += e.attack * 0.91
+        if (swim) {
+          arm.root.rotation.set(1.38 + Math.sin(phase) * 1.6, 0.086, side * 0.77)
+          arm.joint.rotation.x = 0.63 + Math.sin(phase) * 0.22
+          leg.root.rotation.x = 0.11 + Math.sin(phase) * 0.31
+        } else if (e.waving && !dead && i === 0) {
+          const amount = clamp(Math.min(e.waving, 2.2 - e.waving) * 4)
+          arm.root.rotation.set(0.16 * amount, 0, -1.89 * amount)
+          arm.joint.rotation.set(0.17, 0, (-1.26 + Math.sin(e.waving * 10) * 0.39) * amount)
+        }
       }
     }
     if (!infected) {
+      outfit(r.body!, e)
+      mount.visible = !swim && !dead
       if (r.gun !== e.gun) {
         r.gun = e.gun
         mount.clear()
@@ -367,7 +434,7 @@ export class Actors {
           mount.add(this.weapons.get(r.gun)!.clone())
         }
       }
-      mount.rotation.set(e.attack * 0.22, e.aim ? 0 : 0.1, 0)
+      mount.rotation.set((e.waving ? -0.63 : 0) + e.pitch * 0.51 + e.attack * 0.22, e.aim ? 0 : 0.1, 0)
       mount.position.y = 0.335 + (e.aim ? 0.086 : 0) - Math.min(0.11, e.reloading * 0.22)
     }
   }
@@ -377,7 +444,7 @@ export class Actors {
     this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.projection)
     const threshold = Math.min(138, ((lean ? 24 : 43) * 70) / camera.fov)
-    const add = (e: Animal | Survivor) => {
+    const add = (e: Animal | Player | Peer) => {
       const isAnimal = 'kind' in e
       const id = (isAnimal ? 'mob:' : 'person:') + e.id
       if (!isAnimal && e.car >= 0) return

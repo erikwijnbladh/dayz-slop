@@ -146,7 +146,7 @@ export class FieldMap {
         </div>
       </div>
       <section class="log">
-        <h4>Radio log</h4>
+        <h4>Radio log · Optional</h4>
         <h3>The last relay</h3>
         <p id="objective">${objective(view)}</p>
         <div id="mission"></div>

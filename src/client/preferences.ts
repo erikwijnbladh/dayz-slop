@@ -1,5 +1,5 @@
 import type { RenderConfig } from '../render/scene.ts'
-import type { SavedWorld } from '../sim/state.ts'
+import type { SavedWorld, Armband } from '../sim/state.ts'
 import { SAVE_VERSION } from '../sim/state.ts'
 export interface Prefs extends RenderConfig {
   sensitivity: number
@@ -11,6 +11,7 @@ export interface Prefs extends RenderConfig {
   prompts: boolean
   touch: boolean
   name: string
+  band: Armband
 }
 export const saveKey = 'greyhaven.solo.v' + SAVE_VERSION
 const prefKey = 'greyhaven.preferences'
@@ -46,6 +47,7 @@ export const defaults: Prefs = {
   fov: 71,
   motion: 0.68,
   name: 'Survivor',
+  band: 'Olive',
 }
 export const prefs: Prefs = { ...defaults, ...read<Partial<Prefs>>(prefKey) }
 export function savePrefs() {

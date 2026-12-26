@@ -592,3 +592,91 @@ test('shots emit surface-specific impacts at ground level, glass and open water 
     assert.equal(contact.surface, expected)
   }
 })
+
+test('a survivor can stop another player bleeding only when in reach and in sight', () => {
+  const { game, p, input } = setup()
+  const patient = game.join('5d0cfc51-aa92-4ea6-9e2d-da1ea9610618', 'Nora', 'Blue')
+  patient.hp = 41
+  patient.bleed = 2
+  p.bag.medkit = 1
+  const target = 'aid:' + patient.id
+  const help = () => game.command(p.id, { type: 'interact', target })
+  assert.ok(parsePacket(JSON.stringify({ kind: 'action', command: { type: 'interact', target } })))
+  const door = w.doors[0],
+    yaw = w.houses[0].yaw
+  Object.assign(p, w.at(offset(door, yaw, 0, 1.05)))
+  input.yaw = p.yaw = yaw + Math.PI
+  Object.assign(patient, w.at(offset(door, yaw, 0, -1.05)))
+  help()
+  assert.equal(patient.bleed, 2)
+  assert.equal(p.bag.bandage, 1)
+  game.open[0] = true
+  Object.assign(patient, w.at(offset(door, yaw, 0, -2.05)))
+  help()
+  assert.equal(patient.bleed, 2)
+  Object.assign(patient, w.at(offset(door, yaw, 0, -1.05)))
+  assert.equal(findTarget(w, game.view(p.id))?.key, target)
+  help()
+  help()
+  assert.equal(patient.bleed, 0)
+  assert.equal(patient.hp, 49)
+  assert.equal(patient.bag.bandage, 1)
+  assert.ok(!p.bag.bandage)
+  assert.equal(p.bag.medkit, 1)
+  assert.ok(game.events.some((m) => m.target === patient.id && m.kind === 'heal'))
+  patient.bleed = 1
+  help()
+  assert.equal(patient.hp, 94)
+  assert.ok(!p.bag.medkit)
+  patient.bleed = 3
+  help()
+  assert.equal(patient.bleed, 3)
+})
+test('armbands, protective gear and gestures are public and inventory stays private', () => {
+  const { game, p, input, advance } = setup()
+  const peer = game.join('two', 'Rolf', 'Rust')
+  const seen = () => game.view(p.id).others[0]
+  Object.assign(peer.bag, { armor: 1, pack: 1 })
+  assert.equal(seen().band, 'Rust')
+  assert.ok(seen().vest && seen().pack && !('bag' in seen()))
+  game.command(peer.id, { type: 'wave' })
+  assert.ok(seen().waving)
+  advance(2.4)
+  assert.ok(!seen().waving)
+  game.command(peer.id, { type: 'wave' })
+  game.command(peer.id, { type: 'fire' })
+  assert.ok(!seen().waving)
+  game.leave(peer.id)
+  game.join(peer.id, 'Rolf')
+  assert.equal(seen().band, 'Rust')
+  game.command(peer.id, { type: 'wave' })
+  Object.assign(peer, w.at({ x: p.x, z: p.z - 6 }), { safe: 0, hp: 3 })
+  input.aim = true
+  input.pitch = Math.atan2(peer.y - p.y, 6)
+  game.command(p.id, { type: 'fire' })
+  assert.equal(peer.hp, 0)
+  assert.ok(!seen().waving)
+  game.command(peer.id, { type: 'respawn' })
+  assert.equal(seen().band, 'Rust')
+  assert.ok(!seen().vest && !seen().pack)
+  const bad = parsePacket(JSON.stringify({ kind: 'join', name: 'Other', band: '__proto__' }))
+  assert.ok(bad?.kind === 'join' && bad.band === undefined)
+})
+test('equipment floats and remains recoverable in deep water', () => {
+  const { game, p, advance } = setup()
+  Object.assign(p, w.at({ x: 704, z: 704 }))
+  advance(1)
+  assert.ok(p.swimming && w.ground(p.x, p.z) < -4)
+  game.command(p.id, { type: 'drop', item: 'knife' })
+  assert.ok(!p.bag.knife)
+  const parcel = game.caches.find((c) => c.model === 'parcel')!
+  assert.equal(parcel.y, 0)
+  assert.equal(findTarget(w, game.view(p.id))?.key, 'cache:' + parcel.id)
+  game.command(p.id, { type: 'take', id: parcel.id })
+  assert.equal(p.bag.knife, 1)
+  p.blood = 0.01
+  p.bleed = 2
+  p.safe = 0
+  advance(1)
+  assert.equal(game.caches.find((c) => c.model === 'corpse')?.y, 0)
+})

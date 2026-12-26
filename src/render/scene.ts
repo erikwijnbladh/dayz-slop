@@ -7,7 +7,7 @@ import { Actors } from './actors.ts'
 import { Town } from './town.ts'
 import { Forest } from './forest.ts'
 import type { World } from '../sim/world.ts'
-import type { View, Message } from '../sim/state.ts'
+import type { View, Message, Survivor } from '../sim/state.ts'
 import { climate, eyes, eyePosition } from '../sim/state.ts'
 import { chaseCamera } from '../sim/aim.ts'
 import { mix, dir, dist2, deltaAngle, clamp } from '../sim/math.ts'
@@ -136,7 +136,7 @@ export class Renderer {
       light = climate(v.time)
     const car = p.car >= 0 ? v.cars[p.car] : null
     const cab = !!car && this.inside
-    let third = car ? !cab : (cfg.third && !p.aim) || p.hp <= 0
+    let third = car ? !cab : (cfg.third && !p.aim) || p.hp <= 0 || !!p.waving
     const lean = this.software && cfg.quality !== 'high'
     const far = cfg.quality === 'low' ? 164 : cfg.quality === 'medium' ? (lean ? 202 : 253) : 325
     this.town.update(v, dt, this.mats, far, cab)
@@ -187,7 +187,7 @@ export class Renderer {
     // Prioritize the local beam. When it is off show the closest active light
     // without compiling a different shader for every combination of players.
     const lamp = this.flash
-    let source: View['others'][number] | undefined = p.light ? p : undefined
+    let source: Survivor | undefined = p.light ? p : undefined
     if (!source) {
       let nearest = 74 ** 2
       for (const other of v.others) {

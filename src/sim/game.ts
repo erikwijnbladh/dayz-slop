@@ -32,6 +32,7 @@ import {
 } from './state.ts'
 import type {
   Animal,
+  Armband,
   Cache,
   Car,
   Command,
@@ -138,7 +139,7 @@ export class Game {
       nextId: this.nextId,
     }
   }
-  join(id: string, name: string) {
+  join(id: string, name: string, band?: Armband) {
     let p = this.players.get(id)
     if (!p) {
       const other = this.inputs.size
@@ -147,6 +148,7 @@ export class Game {
       this.players.set(id, p)
     }
     p.name = name
+    p.band = band ?? p.band ?? 'Olive'
     this.inputs.set(id, { ...idle(p.yaw, p.pitch), stance: p.stance })
     return p
   }
@@ -156,6 +158,7 @@ export class Game {
       this.exit(p, true)
       p.moving = 0
       p.aim = false
+      p.waving = 0
     }
     this.inputs.delete(id)
   }
@@ -208,7 +211,8 @@ export class Game {
       model,
       bag,
       x: p.x,
-      y: p.y,
+      // Keep loose gear within reach of swimmers, even in deep water.
+      y: Math.max(0, p.y),
       z: p.z,
       expires: this.time + ttl,
     })
@@ -221,6 +225,8 @@ export class Game {
     p.moving = 0
     p.reloading = 0
     p.attack = 0
+    p.waving = 0
+    p.swimming = false
     p.light = false
     p.aim = false
     for (const gun of ['rifle', 'pistol', 'carbine'] as const)
@@ -269,6 +275,7 @@ export class Game {
   }
   private shoot(p: Player) {
     if (p.attack > 0 || p.reloading || p.car >= 0 || p.swimming || p.hp <= 0) return
+    p.waving = 0
     const gun = p.gun,
       gunShot = isGun(gun)
     const w = gunShot ? guns[gun] : null
@@ -458,6 +465,11 @@ export class Game {
     this.notice(p, 'Dropped ' + items[key].name)
   }
 
+  private treat(p: Player, key: 'bandage' | 'medkit') {
+    p.bleed = 0
+    p.hp = Math.min(100, p.hp + (key === 'bandage' ? 8 : 45))
+  }
+
   private use(p: Player, key: Item): void {
     if (!p.bag[key]) return
     if (isWeapon(key)) return this.equip(p, key)
@@ -486,8 +498,7 @@ export class Game {
       case 'bandage':
       case 'medkit':
         if (!p.bleed && p.hp >= 100) return this.notice(p, 'No open wounds')
-        p.bleed = 0
-        boost('hp', key === 'bandage' ? 8 : 45)
+        this.treat(p, key)
         break
       case 'tablets':
         if (!p.sick) return this.notice(p, 'No infection')
@@ -588,7 +599,15 @@ export class Game {
     if (findTarget(this.world, this.view(p.id), key)?.key !== key) return this.notice(p, 'Move closer')
     const [type, str] = key.split(':'),
       id = Number(str)
-    if (type === 'door') {
+    if (type === 'aid') {
+      // findTarget checks the recipient's current wound, range and line of sight.
+      const patient = this.players.get(str)!
+      const item = p.bag.bandage ? 'bandage' : 'medkit'
+      this.treat(patient, item)
+      change(p.bag, item, -1)
+      this.notice(p, 'Treated ' + patient.name, 'heal')
+      this.notice(patient, p.name + ' stopped your bleeding', 'heal')
+    } else if (type === 'door') {
       const d = this.world.doors[id]
       if (
         this.open[id] &&
@@ -625,6 +644,7 @@ export class Game {
       p.reloading = 0
       p.light = false
       p.aim = false
+      p.waving = 0
       p.swimming = false
       this.seat(p, c)
       p.stance = 'stand'
@@ -701,7 +721,7 @@ export class Game {
     if (c.type === 'respawn') {
       if (p.hp > 0) return
       const pos = this.world.freeSpot(spawn, this.rng, 16, this.open)
-      this.players.set(id, freshSurvivor(id, p.name, pos, this.hardcore))
+      this.players.set(id, freshSurvivor(id, p.name, pos, this.hardcore, p.band))
       this.inputs.set(id, idle())
       return
     }
@@ -728,6 +748,22 @@ export class Game {
       case 'reload':
         this.reload(p)
         break
+      case 'wave': {
+        if (
+          p.car >= 0 ||
+          p.swimming ||
+          p.stance === 'prone' ||
+          input.aim ||
+          input.fire ||
+          p.reloading ||
+          p.attack ||
+          p.waving
+        )
+          return
+        p.waving = 2.2
+        this.notice(p, 'Waving')
+        break
+      }
       case 'light': {
         if (p.car >= 0 && this.cars[p.car].driver !== p.id)
           return this.notice(p, 'Only the driver controls the headlights')
@@ -846,6 +882,11 @@ export class Game {
       p.age += dt
       p.safe = Math.max(0, p.safe - dt)
       p.attack = Math.max(0, p.attack - dt)
+      if (p.waving)
+        p.waving =
+          p.car >= 0 || p.stance === 'prone' || input.aim || p.swimming || p.reloading || p.attack
+            ? 0
+            : Math.max(0, p.waving - dt)
       if (p.reloading) {
         p.reloading = Math.max(0, p.reloading - dt)
         if (p.reloading === 0 && isGun(p.gun)) {

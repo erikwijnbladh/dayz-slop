@@ -29,11 +29,12 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
     bias = 0,
     allow = 0.87,
     arc = 1.32,
+    baseY?: number,
   ) {
     if (requested && key !== requested) return
     const d = distance(p, point)
     if (d > r) return
-    const pos = w.at(point, h)
+    const pos = baseY === undefined ? w.at(point, h) : { x: point.x, z: point.z, y: baseY + h }
     if (Math.abs(pos.y - eye.y) > 3.6) return
     const angle = Math.abs(deltaAngle(p.yaw, bearing(p, pos)))
     if (!requested && d > 1.25 && angle > (d < 2.35 ? 2.16 : arc)) return
@@ -44,6 +45,36 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
     if (length > 0.1 && w.ray(eye, ray, length, v.open, false) < length - allow) return
     score = priority
     best = { key, label, action, pos, distance: d }
+  }
+  if (!p.swimming && (p.bag.bandage || p.bag.medkit)) {
+    for (const peer of v.others) {
+      const key = 'aid:' + peer.id
+      if (
+        (requested && requested !== key) ||
+        !peer.bleeding ||
+        peer.hp <= 0 ||
+        peer.car >= 0 ||
+        peer.swimming
+      )
+        continue
+      const d = distance(p, peer)
+      if (d > 2.45) continue
+      const angle = Math.abs(deltaAngle(p.yaw, bearing(p, peer)))
+      if (d > 0.6 && angle > 1.15) continue
+      const pos = eyePosition(peer)
+      pos.y -= 0.2
+      const priority = d * 0.44 + Math.min(d, 2) * angle - 0.58
+      if (priority > score || Math.hypot(d, pos.y - eye.y) > 2.8 || !w.clear(eye, pos, v.open, v.cars))
+        continue
+      score = priority
+      best = {
+        key,
+        label: peer.name,
+        action: p.bag.bandage ? 'Bandage' : 'Use medkit on',
+        pos,
+        distance: d,
+      }
+    }
   }
   for (const cache of v.caches) {
     if (cache.lands && cache.lands > v.time) continue
@@ -77,6 +108,8 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
         cache.model === 'stash' ? 'Open' : itemKeys(cache.bag).length ? 'Search' : 'Empty',
         cache.model === 'stash' ? -0.2 : 0,
         0.76,
+        1.32,
+        c ? undefined : cache.y,
       )
     }
   }

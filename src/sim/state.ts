@@ -10,6 +10,18 @@ export const RELAY_SECONDS = 45
 export const RELAY_RADIUS = 45
 export const FLIGHT_SECONDS = 22
 export const STASH_LIMIT = 35
+export const armbands = {
+  Olive: '#76855a',
+  Rust: '#e47830',
+  Blue: '#549cde',
+  White: '#e4dfc6',
+  Red: '#c5342c',
+  Yellow: '#e6bf39',
+  Violet: '#9e77c9',
+} as const
+export type Armband = keyof typeof armbands
+export const isArmband = (value: unknown): value is Armband =>
+  typeof value === 'string' && Object.hasOwn(armbands, value)
 export type Stance = 'stand' | 'crouch' | 'prone'
 export interface Control {
   forward: number
@@ -35,6 +47,7 @@ export type Command =
         | 'respawn'
         | 'fire'
         | 'startFire'
+        | 'wave'
         | 'buildStash'
         | 'bandage'
         | 'exitCar'
@@ -49,6 +62,9 @@ export type Command =
 export interface Survivor extends Vec {
   id: string
   name: string
+  band?: Armband
+  swimming: boolean
+  waving?: number
   yaw: number
   pitch: number
   stance: Stance
@@ -85,12 +101,18 @@ export interface Player extends Survivor {
   lastHit: number
   lastUse: number
   indoors: boolean
-  swimming: boolean
 }
-export function freshSurvivor(id: string, name: string, pos: Vec, hardcore = false): Player {
+export function freshSurvivor(
+  id: string,
+  name: string,
+  pos: Vec,
+  hardcore = false,
+  band: Armband = 'Olive',
+): Player {
   return {
     id,
     name,
+    band,
     ...pos,
     yaw: 0,
     pitch: -0.105,
@@ -129,9 +151,19 @@ export function freshSurvivor(id: string, name: string, pos: Vec, hardcore = fal
     swimming: false,
   }
 }
+export interface Peer extends Survivor {
+  vest: boolean
+  pack: boolean
+  bleeding: boolean
+}
 export function publicPlayer({
   id,
   name,
+  band,
+  waving,
+  swimming,
+  bleed,
+  bag,
   x,
   y,
   z,
@@ -146,8 +178,31 @@ export function publicPlayer({
   aim,
   reloading,
   attack,
-}: Player): Survivor {
-  return { id, name, x, y, z, yaw, pitch, stance, hp, gun, light, moving, car, aim, reloading, attack }
+}: Player): Peer {
+  return {
+    id,
+    name,
+    band,
+    waving,
+    swimming,
+    vest: !!bag.armor,
+    pack: !!bag.pack,
+    bleeding: bleed > 0,
+    x,
+    y,
+    z,
+    yaw,
+    pitch,
+    stance,
+    hp,
+    gun,
+    light,
+    moving,
+    car,
+    aim,
+    reloading,
+    attack,
+  }
 }
 export type Mode = 'idle' | 'wander' | 'pursue' | 'strike' | 'listen' | 'dead' | 'flee'
 export interface Animal extends Vec {
@@ -230,7 +285,7 @@ export interface Message extends Point {
 }
 export interface View {
   player: Player
-  others: Survivor[]
+  others: Peer[]
   animals: Animal[]
   time: number
   open: boolean[]

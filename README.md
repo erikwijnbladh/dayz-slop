@@ -16,7 +16,7 @@ npm run build
 npm start
 ```
 
-Open [localhost on port 3000](http://localhost:3000). Choose **Play solo** to start a standard run. After making a save, **New survivor** offers Standard and Hardcore and replaces your solo world. Hardcore starts you with one bandage, increases exposure and puts 178 infected on the island.
+Open [localhost on port 3000](http://localhost:3000). Choose **Play solo** to start a standard run or **Difficulty** for an unarmed start. After making a save, **New survivor** offers Standard and Hardcore and replaces your solo world. Hardcore starts you with one bandage, increases exposure and puts 178 infected on the island.
 
 For a **single-file offline build**, run `npm run standalone` after `npm ci`. Open `portable/Greyhaven.html` in a browser that allows local HTML files. Audio, textures, fonts and the renderer are embedded. Saves depend on browser storage, so keep the file in the same folder and use the same browser profile. If local documents are blocked, run the server above.
 
@@ -28,7 +28,7 @@ For a **single-file offline build**, run `npm run standalone` after `npm ci`. Op
 4. Equip an axe and interact with a spruce to cut logs. Two logs and a matchbox make a campfire on open ground. Hunt deer and cook the venison. Three logs and one cloth build a 35 kg stash. Open it with E and select gear from your pack to store. The stash survives death, and other players can loot it.
 5. Open the map and select a radio log entry to put a marker on your compass. Green utility trucks take fuel cans and seat two. Stop to pick up a passenger. Brake before getting out. If the driver disconnects, the passenger takes the wheel.
 
-You can keep exploring or attempt **The last relay**. Find the battery in the port warehouse at Havn Pier and the coil in Fort Kald's east barracks. Install both at Skarn and interact again to broadcast. Keep at least one survivor on foot within 45 metres for 45 seconds. The transmission attracts infected. Watch the sky for a relief crate and follow the smoke once it lands. Anyone on the server can take the supplies.
+The coast has no rounds, shrinking play area or last survivor win condition. You can live off the land indefinitely. **The last relay** is an optional expedition for supplies. Find the battery in the port warehouse at Havn Pier and the coil in Fort Kald's east barracks. Install both at Skarn and interact again to broadcast. Keep at least one survivor on foot within 45 metres for 45 seconds. The transmission attracts infected. Watch the sky for a relief crate and follow the smoke once it lands. Anyone on the server can take the supplies.
 
 ![Havn Pier on the east coast](docs/havn.jpg)
 
@@ -47,7 +47,7 @@ You can keep exploring or attempt **The last relay**. Find the battery in the po
 | Mouse wheel | Cycle carried weapons or zoom the map |
 | M | Map, radio log and waypoints |
 | V, H | Switch perspective, toggle instruments |
-| Enter | Server chat in multiplayer |
+| G, Enter | Wave, open server chat in multiplayer |
 | Escape or P | Close a panel or pause |
 
 In a truck, W and S control the throttle, brake and reverse. Steer with A and D. Press V to switch between the cab and the chase camera. Look around with the mouse. The driver can switch on the headlights with F. If mouse capture is unavailable, drag to look and click to fire. Touch controls put a movement stick on the left and action buttons on the right. Drag the world to look. Graphics, field of view, camera motion, mouse sensitivity, audio and input options are in **Settings**.
@@ -56,11 +56,13 @@ In a truck, W and S control the throttle, brake and reverse. Steer with A and D.
 
 Run one server with `npm start` after building. Other players on a trusted LAN can open `http://<host-address>:3000` and choose **Multiplayer**. Use a separate device or browser profile for each person. Each browser stores a private reconnect token for its survivor. The host resolves movement, loot, combat, AI, vehicles and the radio event. Friendly fire is enabled.
 
+Pick an armband colour before joining so you can recognise friends at a distance. Anyone can wear any colour. Press **G** to wave or **Enter** to message everyone. Touchscreens have dedicated buttons for both. To help a bleeding survivor, face them at close range and press **E**. This uses a bandage from your own pack, or a medkit if you have no bandages.
+
 - The server binds to `0.0.0.0` by default. Set `HOST=127.0.0.1` for local-only play, or `PORT` to change ports. The status route is `/status` and the WebSocket endpoint is `/live`.
 - Use the production server for shared games. This alpha is intended for trusted groups. Anyone who can reach the server can join. Protect access and use TLS with WebSocket support before hosting outside a trusted network.
 - The server autosaves to `.runtime/coast.json` every 15 seconds while occupied, on last disconnect and on graceful shutdown. Stop the process before backing up or restoring that file. Keep the directory private. `EPHEMERAL=1` runs a temporary world without loading or writing it.
 - A solo game autosaves to the browser every eight seconds and on exit. Solo play pauses in menus. The shared world continues while anyone is connected, even if they are looking at their map.
-- Death leaves your gear on the ground for 20 minutes of world time. Respawning keeps the current island. A full day takes 48 real minutes.
+- Death leaves your gear at the scene for 20 minutes of world time. In deep water, the bag floats on the surface. Respawning keeps the current island. A full day takes 48 real minutes.
 
 ![The transmitter calls in a shared supply drop](docs/skarn.jpg)
 

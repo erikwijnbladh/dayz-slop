@@ -23,6 +23,7 @@ import { deltaAngle, clamp } from './sim/math.ts'
 import { findTarget } from './sim/interact.ts'
 import { slots } from './sim/items.ts'
 import type { Item } from './sim/items.ts'
+import { isArmband } from './sim/state.ts'
 import type { Command } from './sim/state.ts'
 import type { ActiveSession } from './client/session.ts'
 import { World } from './sim/world.ts'
@@ -174,6 +175,7 @@ async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
       )
     }
     chart = new FieldMap(currentWorld)
+    $('#touch').classList.toggle('multiplayer', mode === 'online')
     loading(0.91, mode === 'online' ? 'Connecting to the coast' : 'Entering Brannvik')
     await nextPaint()
     if (mode === 'online') {
@@ -297,6 +299,7 @@ function inGame(action: string) {
       else issue({ type: 'interact', target: target.key })
       break
     }
+    case 'wave':
     case 'fire':
     case 'jump':
     case 'light':
@@ -320,7 +323,7 @@ function inGame(action: string) {
       const chat = document.createElement('form')
       chat.id = 'chat'
       chat.innerHTML =
-        '<input aria-label="Server chat" placeholder="Message all survivors…" maxlength="120" autocomplete="off">'
+        '<input aria-label="Server chat" placeholder="Message all survivors…" maxlength="120" enterkeyhint="send" autocomplete="off"><button type="button" aria-label="Close chat" data-action="back">×</button>'
       $('#game').append(chat)
       const text = $<HTMLInputElement>('#chat input')
       text.focus()
@@ -489,6 +492,8 @@ document.addEventListener('click', (e) => {
         .value.trim()
         .replace(/[^\p{L}\p{N} _.-]/gu, '')
       prefs.name = name.slice(0, 20) || 'Survivor'
+      const band = $<HTMLInputElement>('#armbands input:checked')?.value
+      prefs.band = isArmband(band) ? band : 'Olive'
       savePrefs()
       void launch('online')
       break

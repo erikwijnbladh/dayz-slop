@@ -61,7 +61,7 @@ test(
         }
       }
       await once(ws, 'open')
-      send({ kind: 'join', version: PROTOCOL, name, token })
+      send({ kind: 'join', version: PROTOCOL, name, token, band: 'Blue' })
       const welcome = await until('welcome')
       const first = await until('frame')
       return { ws, send, until, first, token: welcome.token }
@@ -72,6 +72,9 @@ test(
     assert.equal(pair.view.others[0].name, 'Vince')
     assert.ok(!('bag' in pair.view.others[0]))
     assert.ok(!JSON.stringify(pair).includes(b.token))
+    assert.equal(pair.view.others[0].band, 'Blue')
+    b.send({ kind: 'action', command: { type: 'wave' } })
+    await a.until('frame', (f) => !!f.view.others[0]?.waving)
     const bpos = b.first.view.player
     b.send({ kind: 'control', seq: 7, control: { ...idle(), forward: 1, sprint: true } })
     const moved = await a.until('frame', (f) => distance(f.view.others[0], bpos) > 0.32)

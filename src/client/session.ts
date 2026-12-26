@@ -94,7 +94,13 @@ export class Online implements Session {
         }
       }, 11000)
       s.addEventListener('open', () =>
-        this.send({ kind: 'join', version: PROTOCOL, name: prefs.name, token: read<string>(joinKey) }),
+        this.send({
+          kind: 'join',
+          version: PROTOCOL,
+          name: prefs.name,
+          band: prefs.band,
+          token: read<string>(joinKey),
+        }),
       )
       s.addEventListener('message', (e) => {
         const msg: ServerPacket = JSON.parse(e.data)

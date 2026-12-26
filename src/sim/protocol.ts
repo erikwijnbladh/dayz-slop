@@ -1,10 +1,11 @@
-import type { Command, Control, Message, View } from './state.ts'
+import { isArmband } from './state.ts'
+import type { Command, Control, Message, View, Armband } from './state.ts'
 import { isWeapon, items } from './items.ts'
 import { clamp } from './math.ts'
 
 export const PROTOCOL = 1
 export type ClientPacket =
-  | { kind: 'join'; name: string; token?: string; version: number }
+  | { kind: 'join'; name: string; band?: Armband; token?: string; version: number }
   | { kind: 'control'; control: Control; seq: number }
   | { kind: 'action'; command: Command }
 export type ServerPacket =
@@ -35,6 +36,7 @@ export function parsePacket(raw: string): ClientPacket | null {
       return {
         kind: 'join',
         name: name || 'Survivor',
+        band: isArmband(packet.band) ? packet.band : undefined,
         token: typeof packet.token === 'string' ? packet.token.slice(0, 64) : '',
         version: packet.version,
       }
@@ -62,6 +64,7 @@ export function parsePacket(raw: string): ClientPacket | null {
       const c = packet.command
       if (!c || typeof c !== 'object') return null
       switch (c.type) {
+        case 'wave':
         case 'exitCar':
         case 'fire':
         case 'reload':
@@ -81,7 +84,7 @@ export function parsePacket(raw: string): ClientPacket | null {
         case 'chat':
           return typeof c.message === 'string' && c.message.length <= 150 ? packet : null
         case 'interact':
-          return typeof c.target === 'string' && c.target.length < 40 ? packet : null
+          return typeof c.target === 'string' && c.target.length <= 40 ? packet : null
         case 'drop':
         case 'use':
           return typeof c.item === 'string' && Object.hasOwn(items, c.item) ? packet : null

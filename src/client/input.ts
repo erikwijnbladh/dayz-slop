@@ -147,6 +147,9 @@ export class Input {
       case 'KeyR':
         this.onButton('reload')
         break
+      case 'KeyG':
+        this.onButton('wave')
+        break
       case 'KeyF':
         this.onButton('light')
         break
@@ -234,6 +237,7 @@ export class Input {
     root.innerHTML = `
       <div id="joystick"><b></b></div>
       <div class="top-touch">${pad('camera', 'Camera', 'Eye')}${pad('light', 'Flashlight', 'Flashlight')}${pad('map', 'Map', 'Map')}${pad('inventory', 'Inventory', 'Backpack')}${pad('pause', 'Pause', 'Pause')}</div>
+      <div class="social-touch">${pad('chat', 'Server chat', 'MessageCircle')}${pad('wave', 'Wave', 'Hand')}</div>
       <div class="move-touch">${pad('KeyC', 'Crouch', 'PersonStanding')}${pad('Space', 'Jump', 'ArrowUpRight')}</div>
       ${pad('aim', 'Aim', 'Crosshair', 'aim-hold')}${pad('fire', 'Attack', 'Target', 'fire-hold')}
       ${pad('interact', 'Interact', 'Hand', 'hand-tap')}${pad('reload', 'Reload', 'RefreshCw', 'reload-tap')}${pad('next', 'Cycle weapons', 'ChevronsRight', 'cycle-tap')}`
@@ -286,6 +290,14 @@ export class Input {
     }
     root.querySelectorAll<HTMLButtonElement>('[data-pad]').forEach((pad) => {
       const cmd = pad.dataset.pad!
+      // Changing overlays on pointerdown lets the compatibility click land on
+      // the new UI (for instance the backdrop can close pause immediately).
+      if (['inventory', 'map', 'pause', 'chat', 'interact'].includes(cmd)) {
+        pad.onclick = () => {
+          if (this.active) this.onButton(cmd)
+        }
+        return
+      }
       pad.onpointerdown = (e) => {
         e.preventDefault()
         if (!this.active) return

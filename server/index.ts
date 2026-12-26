@@ -174,7 +174,7 @@ ws.on('connection', (socket) => {
         sessions.set(token, id)
       }
       peer.id = id
-      game.join(id, packet.name)
+      game.join(id, packet.name, packet.band)
       send(socket, { kind: 'welcome', token, version: PROTOCOL })
       return
     }

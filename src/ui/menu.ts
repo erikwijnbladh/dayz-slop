@@ -1,6 +1,6 @@
 import { $, button, escapeText, icon, key } from './icons.ts'
 import type { Icon } from './icons.ts'
-import { climate, elapsed } from '../sim/state.ts'
+import { armbands, climate, elapsed } from '../sim/state.ts'
 import type { View } from '../sim/state.ts'
 import { getSave, prefs } from '../client/preferences.ts'
 import { localDistrict } from '../sim/terrain.ts'
@@ -28,8 +28,8 @@ export function showHome() {
     <nav id="main-nav" aria-label="Main menu">
       ${nav('solo', exists ? 'Continue' : data ? 'Respawn' : 'Play solo', 'Play', true)}
       ${resume}
-      ${standalone ? (!data ? nav('new', 'Difficulty', 'Skull') : '') : nav('online', 'Multiplayer', 'Users')}
-      ${data ? nav('new', 'New survivor', 'Plus') : ''}
+      ${standalone ? '' : nav('online', 'Multiplayer', 'Users')}
+      ${data ? nav('new', 'New survivor', 'Plus') : nav('new', 'Difficulty', 'Skull')}
       ${nav('guide', 'Field manual', 'BookOpen')}
       ${nav('settings', 'Settings', 'Settings')}
     </nav>
@@ -80,6 +80,15 @@ export function networkMenu() {
     <label class="text-field">Survivor name
       <input id="callsign" maxlength="20" spellcheck="false" autocomplete="off" value="${escapeText(prefs.name)}" placeholder="Survivor">
     </label>
+    <fieldset id="armbands">
+      <legend>Armband</legend>
+      <div>${Object.entries(armbands)
+        .map(
+          ([name, color]) =>
+            `<label class="band-choice" title="${name}" style="--band:${color}"><input type="radio" name="armband" value="${name}" aria-label="${name}" ${prefs.band === name ? 'checked' : ''}><i></i><span>${name}</span></label>`,
+        )
+        .join('')}</div>
+    </fieldset>
     <p class="note">Progress stays on this server. Use the same browser to reconnect.</p>
     <div class="actions">${button('join', 'Join server', 'RadioTower', 'primary')}${button('back', 'Back')}</div>
   `,
@@ -101,8 +110,8 @@ export function networkMenu() {
 }
 export function newLife() {
   frame(
-    'New survivor',
-    'RefreshCw',
+    getSave() ? 'New survivor' : 'Difficulty',
+    getSave() ? 'RefreshCw' : 'Skull',
     `
     <p>${getSave() ? 'Starting again replaces your solo save, including any gear left on the coast.' : 'Choose your starting gear and the number of infected on the island.'}</p>
     <div class="choice">
@@ -218,6 +227,7 @@ const controlGroups = [
     ['Scroll', 'Cycle weapons'],
     ['T', 'Take all while looting'],
     ['Enter', 'Online chat'],
+    ['G', 'Wave'],
     ['Esc / P', 'Pause or close'],
     ['H', 'Hide HUD'],
   ],
@@ -241,12 +251,13 @@ export function guide() {
     <div class="guide-text">
       <h4>Noise and wounds</h4>
       <p>Crouch to slip past infected. Shots attract them, and running gives you away. Stop bleeding with a bandage, treat infection with antibiotics and keep fed, warm and hydrated to recover.</p>
+      ${standalone ? '' : '<h4>Other survivors</h4><p>Choose an armband colour before joining. Press G to wave, or Enter to message the server. Anyone can wear any colour. Friendly fire is on. Face a bleeding survivor and press E to give them a bandage or medkit.</p>'}
       <h4>On the road</h4>
       <p>Green utility trucks seat two. A second survivor can ride along when stopped. Press E near one, use W and S for throttle and braking, A and D to steer. V changes the cab view and F toggles the headlights. Slow down before exiting. Use a fuel can from your pack beside the truck.</p>
       <h4>Fieldcraft</h4>
       <p>With an axe equipped, press E at a tree for logs. Combine two logs and matches outside for a fire. Cook raw venison nearby. A knife and two pieces of cloth make a bandage. Build a 35 kg stash with three logs and one cloth. It survives death and anyone can open it.</p>
-      <h4>The last relay</h4>
-      <p>Find the battery in the port warehouse and the tuning coil in the fort barracks. Install both at Skarn. Stay on foot within 45 m for 45 seconds. Watch for a parachute above the drop zone. Anyone can loot the relief supplies.</p>
+      <h4>The last relay · Optional</h4>
+      <p>Survive for as long as you can. For extra supplies, find the battery in the port warehouse and the tuning coil in the fort barracks. Install both at Skarn. Stay on foot within 45 m for 45 seconds. Watch for a parachute above the drop zone. Anyone can loot the relief supplies.</p>
       <h4>Saving</h4>
       <p>Solo play saves to this browser. ${standalone ? 'Keep the game file in the same folder to preserve your save.' : 'Multiplayer saves on the host.'} Dying leaves your equipment where you fell. Fresh supplies return to unattended, empty containers over time.</p>
     </div>

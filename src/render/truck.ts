@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { HALF, Model, PI } from './geometry.ts'
 import type { Materials } from './geometry.ts'
-import { human } from './actors.ts'
+import { human, outfit } from './actors.ts'
 import { carModel } from './structures.ts'
 import type { Car, View } from '../sim/state.ts'
 import type { World } from '../sim/world.ts'
@@ -163,6 +163,10 @@ export class Truck {
       const { root, head } = this.occupants[i]
       root.visible = !!id && d < 92 ** 2
       head.visible = !(inside && p.id === id)
+      if (root.visible) {
+        const person = id === p.id ? p : view.others.find((o) => o.id === id)
+        if (person) outfit(this.occupants[i], person, true)
+      }
     }
     if (c.driver && d < 92 ** 2) {
       const turn = -this.steering * 1.65
