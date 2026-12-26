@@ -3,6 +3,8 @@ import { climate } from '../sim/state.ts'
 import { bearing, deltaAngle, distance } from '../sim/math.ts'
 import { prefs } from './preferences.ts'
 import { asset } from './assets.ts'
+import type { World } from '../sim/world.ts'
+import { engineSound, Tracks } from './listening.ts'
 
 const names = [
   'coast',
@@ -24,13 +26,17 @@ export class FieldAudio {
   master?: GainNode
   wind?: GainNode
   rain?: GainNode
-  loopGains: GainNode[] = []
   samples = new Map<Name, AudioBuffer>()
   private noise?: AudioBuffer
   nextStep = 0
   nextSample = 0
-  engine?: OscillatorNode
-  motor?: GainNode
+  private tracks = new Tracks()
+  private motors = new Map<
+    number,
+    { engine: OscillatorNode; gain: GainNode; stereo: StereoPannerNode }
+  >()
+  private lastMotor = -Infinity
+  private nextDistant = 0
   loaded?: Promise<void>
   begin() {
     if (!('AudioContext' in window)) return
@@ -65,14 +71,6 @@ export class FieldAudio {
           }
         }),
       ).then(() => {})
-      this.engine = ctx.createOscillator()
-      this.motor = ctx.createGain()
-      this.motor.gain.value = 0
-      this.engine.type = 'triangle'
-      this.engine.frequency.value = 38
-      this.engine.connect(this.motor)
-      this.motor.connect(this.master)
-      this.engine.start()
     }
     void this.ctx.resume().catch(() => {})
   }
@@ -84,9 +82,56 @@ export class FieldAudio {
     const gain = prefs.ambience * (v?.player.indoors ? 0.23 : 1)
     this.wind?.gain.setTargetAtTime(gain * 0.69, t, 0.45)
     this.rain?.gain.setTargetAtTime(weather.rain * gain * 0.73, t, 0.44)
-    const car = v?.cars[v.player.car]
-    this.motor?.gain.setTargetAtTime(car?.fuel ? 0.065 + Math.abs(car.speed) * 0.001 : 0, t, 0.17)
-    if (car) this.engine?.frequency.setTargetAtTime(36 + Math.abs(car.speed) * 2.21, t, 0.17)
+    if (!v || v.player.hp <= 0 || paused || prefs.muted) {
+      this.lastMotor = -Infinity
+      for (const { gain } of this.motors.values()) gain.gain.setTargetAtTime(0, t, 0.095)
+      if (!v || v.player.hp <= 0) {
+        this.tracks.clear()
+        this.nextStep = 0
+      }
+    }
+  }
+  private listen(v: View, w: World) {
+    const c = this.ctx
+    if (!c || !this.master || prefs.muted || v.player.hp <= 0) return
+    this.tracks.update(v, w, (step) => {
+      if (step.splash) this.splash(step.volume, step.pan)
+      else
+        this.play(
+          ('step' + (this.nextDistant++ % 6)) as Name,
+          step.volume,
+          step.rate * (0.95 + Math.random() * 0.09),
+          step.pan,
+        )
+    })
+    // Mix individual occupied trucks instead of using the local player's RPM
+    // for the whole roadside. Reuse up to one oscillator per vehicle.
+    const now = c.currentTime
+    if (now - this.lastMotor < 0.065) return
+    this.lastMotor = now
+    for (const car of v.cars) {
+      const sound = engineSound(v, w, car)
+      let channel = this.motors.get(car.id)
+      if (!sound) {
+        channel?.gain.gain.setTargetAtTime(0, now, 0.12)
+        continue
+      }
+      if (!channel) {
+        const engine = c.createOscillator(),
+          gain = c.createGain(),
+          stereo = c.createStereoPanner()
+        engine.type = 'triangle'
+        engine.frequency.value = sound.frequency
+        gain.gain.value = 0
+        engine.connect(gain).connect(stereo).connect(this.master)
+        engine.start()
+        channel = { engine, gain, stereo }
+        this.motors.set(car.id, channel)
+      }
+      channel.engine.frequency.setTargetAtTime(sound.frequency, now, 0.12)
+      channel.gain.gain.setTargetAtTime(sound.volume, now, 0.09)
+      channel.stereo.pan.setTargetAtTime(sound.pan, now, 0.075)
+    }
   }
   private play(name: Name, gain: number, rate = 1, pan = 0, delay = 0) {
     const c = this.ctx,
@@ -152,9 +197,10 @@ export class FieldAudio {
     this.noiseBurst(volume * 0.28, pan, 5340, 0.32, 0.067)
     this.noiseBurst(volume * 0.18, pan, 2980, 0.34, 0.143)
   }
-  step(v: View) {
+  step(v: View, w: World) {
+    this.listen(v, w)
     const p = v.player
-    if (p.moving > 0.3 && p.car === -1 && p.walked >= this.nextStep && p.hp > 0) {
+    if (p.moving > 0.3 && p.car === -1 && p.walked >= this.nextStep && p.hp > 0 && !p.jump) {
       if (p.swimming) {
         this.nextStep = p.walked + 0.66
         this.splash(0.39, (this.nextSample++ % 2 ? 1 : -1) * 0.33)
@@ -177,7 +223,7 @@ export class FieldAudio {
     const d = local ? 0 : distance(e, p)
     const pan = local ? 0 : Math.sin(deltaAngle(p.yaw, bearing(p, e))) * 0.83
     const volume = 1 / (1 + (d / (e.kind === 'shot' ? 39 : 12)) ** 2)
-    if (volume < 0.012) return
+    if (volume < 0.012 && e.kind !== 'radio' && e.kind !== 'chat') return
     switch (e.kind) {
       case 'impact':
         if (e.surface === 'water') this.splash(volume, pan)
@@ -223,7 +269,7 @@ export class FieldAudio {
         break
       case 'radio':
       case 'chat':
-        this.click(0.28, 1.71)
+        this.click(e.nearby ? 0.15 : 0.28, e.nearby ? 1.19 : 1.71)
         break
       case 'drink':
         this.play('step1', 0.34, 0.66)

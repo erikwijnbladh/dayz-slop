@@ -412,7 +412,7 @@ function loop(now: number) {
     }
     const target = findTarget(world, v)
     hud.update(v, target, input.yaw, chart.waypoint, session.online, fps, input.unlocked)
-    sound.step(v)
+    sound.step(v, world)
     if (page === 'inventory') pack.render(v)
     else if (page === 'map') chart.draw(v)
   }

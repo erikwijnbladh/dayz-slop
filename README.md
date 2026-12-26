@@ -23,7 +23,7 @@ For a **single-file offline build**, run `npm run standalone` after `npm ci`. Op
 ## Your first five minutes
 
 1. Walk north to the travel bag by the red sedan. Search **both**. The sedan has five spare rounds, a camp axe, a bandage and water. Reload before you reach the first houses.
-2. Crouch to stay quiet. A gunshot draws infected towards you. Shut doors behind you. Look for food at the market, medicine at the clinic and clean water at hand pumps. Keep empty bottles and press **E** at a pump to refill as many as you can carry.
+2. Crouch to stay quiet. A gunshot draws infected towards you. Listen for approaching footsteps, splashes and truck engines. Shut doors behind you to muffle the sound. Look for food at the market, medicine at the clinic and clean water at hand pumps. Keep empty bottles and press **E** at a pump to refill as many as you can carry.
 3. Watch health, blood, hydration, energy and warmth. Bandage bleeding, treat infection with antibiotics and dry off indoors. Carry a knife and cut two pieces of cloth into a bandage.
 4. Equip an axe and interact with a spruce to cut logs. Two logs and a matchbox make a campfire on open ground. Hunt deer and cook the venison. Three logs and one cloth build a 35 kg stash. Open it with E and select gear from your pack to store. The stash survives death, and other players can loot it.
 5. Open the map and select a radio log entry to put a marker on your compass. Green utility trucks take fuel cans and seat two. Stop to pick up a passenger. Brake before getting out. If the driver disconnects, the passenger takes the wheel.
