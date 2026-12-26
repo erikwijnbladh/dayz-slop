@@ -31,6 +31,7 @@ export type Surface =
   | 'plain'
   | 'dark'
   | 'glass'
+  | 'windscreen'
   | 'beacon'
   | 'lamp'
   | 'steel'
@@ -89,6 +90,15 @@ export class Materials {
         map: tex ?? null,
         metalness: surface === 'steel' ? 0.57 : 0.03,
         roughness: surface === 'steel' ? 0.34 : surface === 'stock' ? 0.44 : 0.81,
+      })
+    } else if (surface === 'windscreen') {
+      mat = new T.MeshPhongMaterial({
+        ...base,
+        shininess: 72,
+        specular: 0x829ea0,
+        transparent: true,
+        opacity: 0.21,
+        depthWrite: false,
       })
     } else if (surface === 'glass') {
       mat = new T.MeshPhongMaterial({ ...base, specular: 0x888e91, shininess: 54 })

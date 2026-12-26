@@ -160,7 +160,7 @@ function limb(m: Materials, side: number, arm: boolean, skin: number, infected: 
   root.position.set(side * (arm ? 0.211 : 0.103), arm ? 0.441 : 0.008, 0)
   return { root, joint }
 }
-function human(m: Materials, skin: number, infected: boolean) {
+export function human(m: Materials, skin: number, infected: boolean) {
   const root = new T.Group(),
     body = torso(m, skin, infected),
     head = face(m, skin, infected)

@@ -303,10 +303,59 @@ export function carModel(m: Materials, truck = false, variant = 0) {
   a.box(0, 0.6, -2.19, 1.28, 0.32, 0.08, 0x25231e)
   const top = truck ? 1.76 : 1.51
   const back = truck ? 0.4 : 1.13
-  a.box(0, top - 0.3, (back - 0.87) / 2, 1.65, 0.53, back + 0.86, glass, 'glass')
+  const window = truck ? 'windscreen' : 'glass'
+  if (truck) {
+    for (const s of [-1, 1]) {
+      a.box(s * 0.844, 1.38, -0.22, 0.019, 0.66, 1.25, glass, window)
+      a.box(s * 0.823, 1.01, -0.22, 0.16, 0.23, 1.72, body)
+      a.box(s * 0.41, 1.15, 0.16, 0.59, 0.52, 0.14, 0x373a35, 'plain', [-0.13, 0, 0])
+      a.box(s * 0.41, 1.426, 0.18, 0.35, 0.22, 0.146, 0x34362f)
+      a.box(s * 0.41, 1.392, 0.266, 0.23, 0.12, 0.014, 0x282620)
+      a.box(s * 0.719, 1.171, -0.9, 0.14, 0.068, 0.013, black)
+      // Sun visors and framed side mirrors.
+      a.box(s * 0.442, 1.685, -0.68, 0.46, 0.027, 0.121, 0x44493f)
+      a.box(s * 0.968, 1.16, -0.66, 0.174, 0.098, 0.016, 0x849294)
+    }
+    a.box(0, 1.016, -0.9, 1.65, 0.266, 0.517, 0x312f29)
+    a.box(0, 1.114, -0.9, 1.66, 0.089, 0.53, 0x44453e)
+    a.box(0, 1.02, 0.479, 1.77, 0.36, 0.26, body)
+    a.box(-0.41, 1.131, -0.757, 0.419, 0.129, 0.22, 0x21211e)
+    a.box(0, 1.627, -0.706, 0.259, 0.087, 0.035, black)
+    a.box(0, 1.627, -0.685, 0.239, 0.069, 0.013, 0x738388)
+    a.box(0, 1.677, -0.716, 0.014, 0.094, 0.021, black)
+    for (const x of [-0.49, -0.33]) {
+      a.cylinder(x, 1.136, -0.639, 0.051, 0.051, 0.02, 0xcac9b2, 'plain', [HALF, 0, 0])
+      a.cylinder(x, 1.136, -0.624, 0.044, 0.044, 0.02, 0x1e211e, 'plain', [HALF, 0, 0])
+      for (let j = 0; j < 9; j++) {
+        const a1 = j * 0.52 - 2.08
+        a.box(
+          x + 0.037 * Math.sin(a1),
+          1.136 + 0.037 * Math.cos(a1),
+          -0.612,
+          0.004,
+          0.007,
+          0.003,
+          0xe6d4ad,
+          'lamp',
+          [0, 0, -a1],
+        )
+      }
+    }
+    a.box(0.025, 1.065, -0.632, 0.251, 0.12, 0.042, black)
+    a.box(0.025, 1.089, -0.604, 0.15, 0.046, 0.023, 0xb67542, 'lamp')
+    for (let k = 0; k < 5; k++) a.box(-0.06 + k * 0.04, 1.033, -0.605, 0.03, 0.021, 0.022, 0x696b60)
+    a.pipe([-0.41, 1.027, -0.7], [-0.41, 1.122, -0.527], 0.04, black)
+    // Weather stripping and wipers at the base of the windscreen.
+    a.box(0, 1.149, -1.109, 1.7, 0.079, 0.072, black)
+    for (const s of [-1, 1]) {
+      const x = s * 0.375
+      a.pipe([x - 0.25, 1.143, -1.098], [x + 0.037, 1.21, -1.045], 0.009, black)
+      a.pipe([x - 0.163, 1.19, -1.069], [x + 0.298, 1.237, -1.037], 0.009, black)
+    }
+  } else a.box(0, top - 0.3, (back - 0.87) / 2, 1.65, 0.53, back + 0.86, glass, 'glass')
   a.box(0, top, -0.25 + (truck ? 0 : 0.46), 1.79, 0.095, truck ? 1.37 : 2.27, bright)
-  a.box(0, top - 0.29, -0.92, 1.6, 0.64, 0.06, glass, 'glass', [-0.52, 0, 0])
-  a.box(0, top - 0.3, back + 0.12, 1.58, 0.69, 0.041, glass, 'glass', [0.32, 0, 0])
+  a.box(0, top - 0.29, -0.92, 1.6, 0.64, 0.06, glass, window, [-0.52, 0, 0])
+  a.box(0, top - 0.3, back + 0.12, 1.58, 0.69, 0.041, glass, window, [0.32, 0, 0])
   for (const s of [-1, 1]) {
     for (const dz of [back, -0.73, 0.19]) a.box(s * 0.849, top - 0.31, dz, 0.085, 0.65, 0.085, body)
     a.box(s * 0.84, top - 0.28, -0.93, 0.079, 0.72, 0.095, bright, 'plain', [-0.52, 0, 0])
@@ -317,24 +366,25 @@ export function carModel(m: Materials, truck = false, variant = 0) {
     a.box(s * 0.66, 0.74, -2.201, 0.43, 0.21, 0.052, truck ? 0xd4c59f : 0x9c9378)
     a.box(s * 0.66, 0.76, 2.187, 0.43, 0.18, 0.08, 0x84261b)
     a.box(0, 0.46, s * 2.186, 1.91, 0.132, 0.16, 0x4a4b46)
-    for (const z of [-1.34, 1.34]) {
-      a.cylinder(s * 0.847, 0.36, z, 0.374, 0.374, 0.235, tire, 'plain', [0, 0, HALF], 16)
-      a.cylinder(s * 0.974, 0.36, z, 0.217, 0.217, 0.027, 0x64615a, 'metal', [0, 0, HALF], 12)
-      a.cylinder(s * 0.995, 0.36, z, 0.083, 0.083, 0.044, black, 'plain', [0, 0, HALF])
-      for (let j = 0; j < 6; j++) {
-        const angle = (j * PI) / 3
-        a.box(
-          s * 1.001,
-          0.36 + Math.sin(angle) * 0.14,
-          z + Math.cos(angle) * 0.14,
-          0.02,
-          0.042,
-          0.042,
-          black,
-        )
+    if (!truck)
+      for (const z of [-1.34, 1.34]) {
+        a.cylinder(s * 0.847, 0.36, z, 0.374, 0.374, 0.235, tire, 'plain', [0, 0, HALF], 16)
+        a.cylinder(s * 0.974, 0.36, z, 0.217, 0.217, 0.027, 0x64615a, 'metal', [0, 0, HALF], 12)
+        a.cylinder(s * 0.995, 0.36, z, 0.083, 0.083, 0.044, black, 'plain', [0, 0, HALF])
+        for (let j = 0; j < 6; j++) {
+          const angle = (j * PI) / 3
+          a.box(
+            s * 1.001,
+            0.36 + Math.sin(angle) * 0.14,
+            z + Math.cos(angle) * 0.14,
+            0.02,
+            0.042,
+            0.042,
+            black,
+          )
+        }
       }
-    }
-    for (const z of [0, 0.9]) {
+    for (const z of truck ? [0] : [0, 0.9]) {
       a.box(s * 0.959, 0.856, z, 0.055, 0.036, 0.232, 0xaba99f)
       a.box(s * 0.933, 0.683, z + 0.18, 0.017, 0.41, 0.018, black)
     }

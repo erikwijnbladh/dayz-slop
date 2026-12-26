@@ -42,7 +42,7 @@ You can keep exploring or attempt **The last relay**. Find the battery in the po
 | E | Interact, search, enter or exit a truck |
 | T | Take all while looting |
 | Tab or I | Open pack. Double-click an item to use or take it |
-| R, B, F | Reload, bandage, toggle flashlight |
+| R, B, F | Reload, bandage, toggle flashlight or headlights |
 | 1 through 6 | Rifle, pistol, carbine, axe, knife, bare hands |
 | Mouse wheel | Cycle carried weapons or zoom the map |
 | M | Map, radio log and waypoints |
@@ -50,7 +50,7 @@ You can keep exploring or attempt **The last relay**. Find the battery in the po
 | Enter | Server chat in multiplayer |
 | Escape or P | Close a panel or pause |
 
-In a truck, W and S control the throttle, brake and reverse. Steer with A and D. If mouse capture is unavailable, drag to look and click to fire. Touch controls put a movement stick on the left and action buttons on the right. Drag the world to look. Graphics, field of view, camera motion, mouse sensitivity, audio and input options are in **Settings**.
+In a truck, W and S control the throttle, brake and reverse. Steer with A and D. Press V to switch between the cab and the chase camera. Look around with the mouse. The driver can switch on the headlights with F. If mouse capture is unavailable, drag to look and click to fire. Touch controls put a movement stick on the left and action buttons on the right. Drag the world to look. Graphics, field of view, camera motion, mouse sensitivity, audio and input options are in **Settings**.
 
 ## Multiplayer and saves
 

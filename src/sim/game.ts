@@ -219,6 +219,7 @@ export class Game {
     p.reloading = 0
     p.attack = 0
     p.light = false
+    p.aim = false
     for (const gun of ['rifle', 'pistol', 'carbine'] as const)
       change(p.bag, guns[gun].ammo, p.loaded[gun])
     this.dropBag(p, p.name + '’s belongings', p.bag, 'corpse', 1200)
@@ -550,6 +551,7 @@ export class Game {
       }
     }
     p.car = -1
+    p.light = false
     p.moving = 0
     p.attack = 0.2
     this.emit({ kind: 'door', x: c.x, z: c.z, actor: p.id })
@@ -686,9 +688,11 @@ export class Game {
     }
     if (p.hp <= 0) return
     const input = this.inputs.get(id)!
-    p.yaw = input.yaw
-    p.pitch = input.pitch
-    p.aim = input.aim
+    if (p.car < 0) {
+      p.yaw = input.yaw
+      p.pitch = input.pitch
+    }
+    p.aim = input.aim && p.car < 0 && !p.swimming
     switch (c.type) {
       case 'equip':
         this.equip(p, c.weapon)
@@ -705,10 +709,14 @@ export class Game {
       case 'reload':
         this.reload(p)
         break
-      case 'light':
+      case 'light': {
+        if (p.car >= 0 && this.cars[p.car].driver !== p.id)
+          return this.notice(p, 'Only the driver controls the headlights')
         p.light = !p.light
-        this.notice(p, p.light ? 'Light on' : 'Light off', 'light')
+        const label = p.car >= 0 ? 'Headlights' : 'Light'
+        this.notice(p, label + (p.light ? ' on' : ' off'), 'light')
         break
+      }
       case 'store':
         this.drop(p, c.item, c.all, c.id)
         break

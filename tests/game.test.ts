@@ -484,6 +484,13 @@ test('only the driver steers and the passenger takes the wheel when the driver l
   assert.equal(car.driver, p.id)
   assert.equal(car.passenger, passenger.id)
   assert.equal(third.car, -1)
+  game.inputs.get(p.id)!.aim = true
+  game.command(passenger.id, { type: 'light' })
+  assert.equal(passenger.light, false)
+  game.command(p.id, { type: 'light' })
+  assert.equal(p.light, true)
+  assert.equal(p.aim, false)
+  assert.ok(game.view(passenger.id).others.find((o) => o.id === p.id)?.light)
   const next = game.inputs.get(passenger.id)!
   next.forward = next.side = 1
   advance(0.35)
@@ -499,6 +506,7 @@ test('only the driver steers and the passenger takes the wheel when the driver l
   assert.equal(passenger.car, car.id)
   game.leave(p.id)
   assert.equal(car.driver, passenger.id)
+  assert.equal(p.light, false)
   assert.equal(car.speed, 0)
   assert.ok(!car.passenger)
   next.side = 0

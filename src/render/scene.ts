@@ -7,9 +7,9 @@ import { Town } from './town.ts'
 import { Forest } from './forest.ts'
 import type { World } from '../sim/world.ts'
 import type { View, Message } from '../sim/state.ts'
-import { climate, eyes } from '../sim/state.ts'
+import { climate, eyes, eyePosition } from '../sim/state.ts'
 import { chaseCamera } from '../sim/aim.ts'
-import { mix } from '../sim/math.ts'
+import { mix, dir, dist2, deltaAngle, clamp } from '../sim/math.ts'
 
 export interface RenderConfig {
   quality: 'high' | 'medium' | 'low'
@@ -35,6 +35,7 @@ export class Renderer {
   hands!: FirstPerson
   world: World
   cfg: RenderConfig
+  inside = false
   software = false
   ready = false
   aim = 0
@@ -131,9 +132,13 @@ export class Renderer {
       p = v.player,
       light = climate(v.time)
     const car = p.car >= 0 ? v.cars[p.car] : null
-    let third = (cfg.third && !p.aim) || !!car || p.hp <= 0
+    const cab = !!car && this.inside
+    let third = car ? !cab : (cfg.third && !p.aim) || p.hp <= 0
+    const lean = this.software && cfg.quality !== 'high'
+    const far = cfg.quality === 'low' ? 164 : cfg.quality === 'medium' ? (lean ? 202 : 253) : 325
+    this.town.update(v, dt, this.mats, far, cab)
     const f = 1 - Math.exp(-dt * 12)
-    this.aim = mix(this.aim, p.aim ? 1 : 0, 1 - Math.exp(-dt * 17))
+    this.aim = car ? 0 : mix(this.aim, p.aim ? 1 : 0, 1 - Math.exp(-dt * 17))
     this.recoil *= Math.exp(-dt * 11)
     this.height = mix(this.height, eyes(p), f)
     this.step += Math.min(p.moving, 7) * dt * 2.15
@@ -144,16 +149,24 @@ export class Renderer {
     cam.position.set(p.x, p.y + this.height + (car ? 0.91 : bobY), p.z)
     if (third) {
       if (car) {
-        yaw = car.yaw
-        look = -0.226
+        look = clamp(pitch - 0.108, -1.15, 0.016)
         cam.position.set(car.x, car.y + 2.55, car.z)
       }
       const lens = chaseCamera(world, cam.position, yaw, look, v.open, v.cars, !!car)
       if (lens) cam.position.copy(lens)
       else if (p.hp > 0) third = false
     }
-    cam.rotation.set(look, -yaw, 0, 'YXZ')
-    cam.fov = mix(cfg.fov, p.bag.scope && p.gun === 'rifle' ? 18 : cfg.fov * 0.69, this.aim)
+    if (car && cab)
+      this.town.cars[car.id].driverView(
+        cam,
+        car.driver === p.id,
+        clamp(deltaAngle(car.yaw, yaw), -1.6, 1.6),
+        pitch,
+      )
+    else cam.rotation.set(look, -yaw, 0, 'YXZ')
+    cam.fov = cab
+      ? Math.min(cfg.fov + 8, 100)
+      : mix(cfg.fov, p.bag.scope && p.gun === 'rifle' ? 18 : cfg.fov * 0.69, this.aim)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
     const day = light.light
@@ -168,19 +181,40 @@ export class Renderer {
       this.sun.position.copy(cam.position).add(new T.Vector3(46, 57, -47))
       this.webgl.shadowMap.needsUpdate = true
     }
-    this.flash.visible = p.light
-    if (p.light) {
-      this.flash.position.copy(cam.position)
-      this.flash.target.position.set(0, 0, -1).applyQuaternion(cam.quaternion).add(cam.position)
+    // Prioritize the local beam. When it is off show the closest active light
+    // without compiling a different shader for every combination of players.
+    const lamp = this.flash
+    let source: View['others'][number] | undefined = p.light ? p : undefined
+    if (!source) {
+      let nearest = 74 ** 2
+      for (const other of v.others) {
+        if (!other.light || other.hp <= 0) continue
+        const d = dist2(p, other)
+        if (d < nearest) {
+          nearest = d
+          source = other
+        }
+      }
     }
-    const lean = this.software && cfg.quality !== 'high'
-    const far = cfg.quality === 'low' ? 164 : cfg.quality === 'medium' ? (lean ? 202 : 253) : 325
+    lamp.visible = !!source
+    if (source) {
+      const auto = source.car >= 0
+      lamp.intensity = auto ? 1230 : 81
+      lamp.distance = auto ? 53 : 35
+      lamp.angle = Math.PI * (auto ? 0.145 : 0.168)
+      if (auto) this.town.cars[source.car].headlights(lamp)
+      else {
+        const eye = eyePosition(source),
+          aim = dir(source === p ? yaw : source.yaw, source === p ? look : source.pitch)
+        lamp.position.copy(eye)
+        lamp.target.position.copy(eye).add(aim)
+      }
+    }
     this.coast.update(cam, this.fog, v.time, day, light.rain, far, lean)
     this.forest.update(cam, far, cfg.quality, day)
-    this.town.update(v, dt, this.mats, far)
     this.actors.update(v, third, dt, cam, lean)
     this.webgl.render(this.scene, this.camera)
-    if (!third && !p.swimming)
+    if (!third && !p.swimming && !car)
       this.hands.render(this.webgl, v, this.aim, this.step, this.bob, day, cfg.motion, dt)
     else this.hands.reset()
   }

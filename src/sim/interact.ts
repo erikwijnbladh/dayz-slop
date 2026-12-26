@@ -160,6 +160,7 @@ export function contextualHint(view: View) {
   if (p.thirst < 19) return 'Dehydrated · Find a water pump'
   if (p.hunger < 19) return 'Starving · Eat food'
   if (p.swimming) return 'Cold water · Get to shore'
-  if (isGun(p.gun) && !p.loaded[p.gun] && !p.reloading) return 'Empty magazine · R to reload'
+  if (p.car < 0 && isGun(p.gun) && !p.loaded[p.gun] && !p.reloading)
+    return 'Empty magazine · R to reload'
   return ''
 }

@@ -45,8 +45,10 @@ export class Solo implements Session {
       this.acc -= STEP_TIME
     }
     this.view = this.game.view(this.id)
-    this.view.player.yaw = control.yaw
-    this.view.player.pitch = control.pitch
+    if (this.view.player.car < 0) {
+      this.view.player.yaw = control.yaw
+      this.view.player.pitch = control.pitch
+    }
   }
   action(command: Command, control: Control) {
     this.game.inputs.set(this.id, control)

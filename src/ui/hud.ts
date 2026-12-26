@@ -217,7 +217,7 @@ export class Hud {
       'translate(-50%, -50%) rotate(' + deltaAngle(yaw, this.hurtAngle) + 'rad)'
     this.set(
       'interact',
-      interact
+      interact && !driving
         ? `<div>${prefs.touch ? icon('Hand') : key('E')}<span>${interact.action}<b>${escapeText(interact.label)}</b></span></div>`
         : '',
     )
@@ -229,7 +229,7 @@ export class Hud {
         : p.stance !== 'stand'
           ? icon('PersonStanding') + ' ' + p.stance
           : p.light
-            ? icon('Flashlight') + ' Light on'
+            ? icon('Flashlight') + (driving ? ' Headlights on' : ' Light on')
             : '',
     )
     for (const [name] of meters) {
@@ -247,7 +247,10 @@ export class Hud {
       const car = view.cars[p.car]
       this.set(
         'weapon',
-        `<div class="ammo">${Math.round(Math.abs(car.speed) * 3.6)} <span>km/h</span></div><div class="gun-name">${icon('Fuel')} ${Math.round(car.fuel)}% · ${rider ? 'Passenger' : 'Utility truck'}</div>`,
+        (prefs.prompts && Math.abs(car.speed) <= 4
+          ? `<div class="exit-car">${prefs.touch ? icon('Hand') : key('E')} Exit vehicle</div>`
+          : '') +
+          `<div class="ammo">${Math.round(Math.abs(car.speed) * 3.6)} <span>km/h</span></div><div class="gun-name">${icon('Fuel')} ${Math.round(car.fuel)}% · ${rider ? 'Passenger' : 'Utility truck'}</div>`,
       )
     } else {
       const payload = isGun(gun)
@@ -273,9 +276,9 @@ export class Hud {
       !prefs.prompts || prefs.touch || p.aim
         ? ''
         : rider
-          ? '<span>Passenger seat</span>'
+          ? `<span>Passenger seat</span><span>${key('V')} Camera</span>`
           : driving
-            ? `<span>${key('W S')} Drive</span><span>${key('A D')} Steer</span>`
+            ? `<span>${key('W S')} Drive</span><span>${key('A D')} Steer</span><span>${key('V')} Camera</span><span>${key('F')} Lights</span>`
             : `<span>${key('Tab')} Pack</span><span>${key('M')} Map</span><span>${key('R')} Reload</span><span>${key('Esc')} Menu</span>`,
     )
   }

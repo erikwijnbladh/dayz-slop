@@ -19,6 +19,7 @@ import { Input } from './client/input.ts'
 import { Inventory } from './ui/inventory.ts'
 import { Hud } from './ui/hud.ts'
 import { FieldMap } from './ui/map.ts'
+import { deltaAngle, clamp } from './sim/math.ts'
 import { findTarget } from './sim/interact.ts'
 import { slots } from './sim/items.ts'
 import type { Item } from './sim/items.ts'
@@ -42,6 +43,7 @@ type Page =
   | 'error'
   | 'chat'
 const sound = new FieldAudio()
+let lastTruckYaw: number | undefined
 let page: Page = 'menu',
   previous: Page = 'menu'
 let session: ActiveSession | undefined,
@@ -91,6 +93,7 @@ function save() {
   saveAt = performance.now() + 8000
 }
 function exit(reason?: string) {
+  $('#alerts').replaceChildren()
   if (session) {
     save()
     session.close()
@@ -140,6 +143,8 @@ async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
   if (page === 'loading') return
   closeModal()
   page = 'loading'
+  $('#alerts').replaceChildren()
+  firstStorageWarning = true
   loading(0.015, 'Finding the coast')
   sound.begin()
   await nextPaint()
@@ -183,6 +188,8 @@ async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
     input.align(p)
     hud.visible = true
     engine.aim = 0
+    engine.inside = false
+    lastTruckYaw = undefined
     engine.height = 1.64
     engine.render(session.view, input.yaw, input.pitch, 0.033)
     loading(1, 'Signal acquired')
@@ -268,6 +275,12 @@ function inGame(action: string) {
       hud.show(true)
       break
     case 'camera':
+      if (p.car >= 0 && engine) {
+        engine.inside = !engine.inside
+        input.yaw = v.cars[p.car].yaw
+        input.pitch = engine.inside ? -0.15 : -0.12
+        break
+      }
       prefs.third = !prefs.third
       savePrefs()
       break
@@ -339,10 +352,23 @@ function loop(now: number) {
     resume()
   }
   if (p.car >= 0) {
-    input.yaw = v.cars[p.car].yaw
+    const yaw = v.cars[p.car].yaw
+    if (lastTruckYaw === undefined) {
+      input.yaw = yaw
+      input.stance = 'stand'
+      input.pitch = engine.inside ? -0.15 : -0.12
+    } else {
+      const range = engine.inside ? 1.6 : Math.PI
+      input.yaw = yaw + clamp(deltaAngle(lastTruckYaw, input.yaw), -range, range)
+      input.pitch = clamp(input.pitch, engine.inside ? -0.78 : -0.98, engine.inside ? 0.46 : 0.12)
+    }
+    lastTruckYaw = yaw
+  } else if (lastTruckYaw !== undefined) {
+    input.yaw = lastTruckYaw
     input.pitch = -0.12
+    lastTruckYaw = undefined
   }
-  input.sensitivityScale = p.bag.scope && p.gun === 'rifle' && input.aiming ? 0.36 : 1
+  input.sensitivityScale = p.car < 0 && p.bag.scope && p.gun === 'rifle' && input.aiming ? 0.36 : 1
   if (p.hp <= 0 && page !== 'death') {
     closeModal()
     overlay('death')

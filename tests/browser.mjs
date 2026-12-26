@@ -221,6 +221,46 @@ try {
   assert.equal((await save()).players[0].bag.water, 3)
   console.log('Passed stash placement, storage, retrieval and dismantling')
 
+  // Use the ordinary boarding flow, change to the cab camera, turn on the
+  // headlights, drive, stop and leave the truck at night.
+  const motorist = new Game(new World(), false, undefined, 321)
+  const driver = motorist.join('solo', 'Scout')
+  const truck = motorist.cars[0]
+  Object.assign(truck, motorist.world.at({ x: 0, z: 512 }))
+  Object.assign(driver, motorist.world.at({ x: -2, z: 512 }), { yaw: Math.PI / 2, age: 120 })
+  motorist.time = 1817
+  await page.evaluate(([k, g]) => localStorage.setItem(k, JSON.stringify(g)), [storage, motorist.save()])
+  await click('solo')
+  await hud()
+  await text('#interact', 'Drive')
+  await hit('e')
+  await text('#weapon', 'km/h')
+  await hit('v')
+  await hit('f')
+  await text('#condition', 'Headlights on')
+  assert.ok(!(await page.locator('#alerts').innerText()).includes('Dismantled'))
+  assert.equal(await page.locator('#interact').innerText(), '')
+  await visible('#weapon .exit-car')
+  await shot('truck-cab')
+  await page.keyboard.down('w')
+  try {
+    await page.waitForFunction(() => parseInt(document.querySelector('#weapon .ammo').textContent) > 15)
+  } finally {
+    await page.keyboard.up('w')
+  }
+  await hit('v')
+  await page.waitForFunction(() => parseInt(document.querySelector('#weapon .ammo').textContent) === 0)
+  await shot('truck-road')
+  await hit('e')
+  await text('#weapon', 'Pioneer')
+  await pauseAndExit()
+  const driven = await save()
+  assert.equal(driven.players[0].car, -1)
+  assert.equal(driven.players[0].light, false)
+  assert.ok(driven.cars[0].z < truck.z - 1)
+  assert.ok(driven.cars[0].fuel < truck.fuel)
+  console.log('Passed night driving, cab and chase cameras, headlights, braking and exiting')
+
   // Place a real serialized solo survivor at the point of death to exercise both
   // death screen routes, including closing the tab before respawning.
   const game = new Game(new World(), true, undefined, 555)

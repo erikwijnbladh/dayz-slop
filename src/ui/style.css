@@ -1509,6 +1509,23 @@ kbd {
   right: var(--gap);
   bottom: var(--bottom);
 }
+.exit-car {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+  font-size: 11px;
+}
+.exit-car kbd {
+  background: #101412a8;
+  color: var(--bright);
+  padding: 3px 5px;
+}
+.exit-car svg {
+  width: 16px;
+  height: 16px;
+}
 .ammo {
   font: 600 44px/1 var(--cond);
   letter-spacing: 0.034em;

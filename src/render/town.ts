@@ -3,10 +3,11 @@ import { flatten, HALF, labelPlane, Model, PI } from './geometry.ts'
 import type { Materials, XYZ } from './geometry.ts'
 import { building, carModel, container, doorModel, signage } from './structures.ts'
 import { mast, relay } from '../sim/world.ts'
+import { Truck } from './truck.ts'
 import { Relief } from './relief.ts'
 import { harbour, fishingBoat } from './harbour.ts'
 import type { World } from '../sim/world.ts'
-import { dist2, mix, offset, random } from '../sim/math.ts'
+import { dist2, mix, random } from '../sim/math.ts'
 import type { Point } from '../sim/math.ts'
 import type { View, Cache, Fire } from '../sim/state.ts'
 
@@ -114,7 +115,7 @@ export class Town {
   blocks: Block[] = []
   doors: ReturnType<typeof doorModel>[] = []
   towers: T.Mesh[] = []
-  cars: T.Group[] = []
+  cars: Truck[] = []
   dynamic = new Map<number, T.Object3D>()
   private models = new Map<number, string>()
   bag: T.Group
@@ -326,7 +327,7 @@ export class Town {
       addDynamic(group, center, 320)
     }
   }
-  update(view: View, dt: number, m: Materials, far: number) {
+  update(view: View, dt: number, m: Materials, far: number, inside = false) {
     const p = view.player
     this.relief.update(view)
     const lamps = [view.signal.cell, view.signal.coil, view.signal.online]
@@ -348,27 +349,12 @@ export class Town {
     }
     for (const t of this.towers) t.visible = view.signal.online || view.time % 2.1 < 0.52
     for (const c of view.cars) {
-      let obj = this.cars[c.id]
-      if (!obj) {
-        obj = carModel(m, true)
-        obj.traverse((o) => (o.castShadow = false))
-        this.cars[c.id] = obj
-        this.scene.add(obj)
-        obj.position.set(c.x, c.y, c.z)
-        obj.rotation.y = -c.yaw
-        obj.rotation.order = 'YXZ'
+      let truck = this.cars[c.id]
+      if (!truck) {
+        truck = this.cars[c.id] = new Truck(m)
+        this.scene.add(truck.root)
       }
-      obj.visible = dist2(c, p) < far * far
-      if (!obj.visible) continue
-      const ahead = offset(c, c.yaw, 0, 1.52),
-        back = offset(c, c.yaw, 0, -1.52)
-      const slope = Math.atan2(
-        this.world.ground(ahead.x, ahead.z) - this.world.ground(back.x, back.z),
-        3.04,
-      )
-      obj.position.set(c.x, c.y + 0.03, c.z)
-      obj.rotation.y = -c.yaw
-      obj.rotation.x = slope
+      truck.update(c, view, this.world, far, inside)
     }
     const keep = new Set<number>()
     const entities: (Cache | Fire)[] = [...view.caches, ...view.fires]
