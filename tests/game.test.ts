@@ -458,6 +458,9 @@ test('stashes accept loaded guns, reject overfilling, survive death and can be f
   const q = loaded.join('two', 'Morgan')
   q.bag = {}
   Object.assign(q, w.at({ x: 0, z: 445 }))
+  const distant = loaded.view(q.id).caches.find((c) => c.id === stash.id)
+  assert.ok(distant)
+  assert.deepEqual(distant.bag, {})
   loaded.command(q.id, { type: 'take', id: stash.id })
   assert.ok(!q.bag.rifle)
   Object.assign(q, w.at(offset(stash, 0, 0, -1.7)))
@@ -515,4 +518,32 @@ test('only the driver steers and the passenger takes the wheel when the driver l
   game.leave(passenger.id)
   assert.equal(car.driver, '')
   assert.equal(car.speed, 0)
+})
+
+test('a saved island resumes the same AI and loot sequence as uninterrupted play', () => {
+  const { game, p, advance } = setup(true)
+  advance(6.7)
+  const copy = JSON.parse(JSON.stringify(game.save()))
+  const resumed = new Game(w, false, copy)
+  resumed.join(p.id, p.name)
+  for (const g of [game, resumed]) {
+    const cache = g.caches.find((c) => w.crates[c.id]?.kind === 'medical')!
+    cache.bag = {}
+    cache.expires = g.time + 0.5
+    for (let i = 0; i < 30 * 10; i++) g.tick()
+    assert.ok(itemKeys(cache.bag).length)
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(resumed.save())), JSON.parse(JSON.stringify(game.save())))
+})
+test('using a relay component in a parked truck never ejects the driver', () => {
+  const { game, p } = setup()
+  const c = game.cars[0]
+  Object.assign(p, w.at(offset(c, c.yaw, -1.7, 0)))
+  p.bag.cell = 1
+  game.command(p.id, { type: 'interact', target: 'truck:0' })
+  game.command(p.id, { type: 'use', item: 'cell' })
+  assert.equal(p.car, c.id)
+  assert.equal(c.driver, p.id)
+  assert.equal(p.bag.cell, 1)
+  assert.ok(!game.signal.cell)
 })

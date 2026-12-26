@@ -5,7 +5,7 @@ import { human } from './actors.ts'
 import { carModel } from './structures.ts'
 import type { Car, View } from '../sim/state.ts'
 import type { World } from '../sim/world.ts'
-import { dist2, mix, offset } from '../sim/math.ts'
+import { deltaAngle, dist2, mix, offset } from '../sim/math.ts'
 
 const radius = 0.374
 function tyre(m: Materials) {
@@ -148,7 +148,7 @@ export class Truck {
     if (dt > 0 && dt < 0.5) {
       const turn =
         Math.abs(c.speed) > 0.08
-          ? T.MathUtils.clamp(((c.yaw - this.previousYaw) / dt / c.speed) * 2.7, -0.49, 0.49)
+          ? T.MathUtils.clamp((deltaAngle(this.previousYaw, c.yaw) / dt / c.speed) * 2.7, -0.49, 0.49)
           : 0
       this.steering = mix(this.steering, turn, 1 - Math.exp(-dt * 12))
       this.wheels.forEach((wheel, i) => {

@@ -15,10 +15,12 @@ export const deltaAngle = (a: number, b: number) => Math.atan2(Math.sin(b - a), 
 export const ease = (t: number) => t * t * (3 - 2 * t)
 export const smooth = (a: number, b: number, n: number) => ease(clamp((n - a) / (b - a)))
 export function random(seed: number) {
-  return () => {
+  const next = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 4294967296
   }
+  next.state = () => seed
+  return next
 }
 function hash(x: number, z: number) {
   let n = Math.imul(x, 374761393) + Math.imul(z, 668265263)

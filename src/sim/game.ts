@@ -54,8 +54,7 @@ export class Game {
   world: World
   time = 0
   nextId = 10000
-  rng: () => number
-  seed: number
+  rng: ReturnType<typeof random>
   hardcore: boolean
   signal: Signal = { cell: false, coil: false, end: 0, online: false }
   open: boolean[]
@@ -73,8 +72,7 @@ export class Game {
     seed = Math.floor(Math.random() * 2 ** 31),
   ) {
     this.world = world
-    this.seed = save?.seed ?? seed
-    this.rng = random(this.seed)
+    this.rng = random(save?.seed ?? seed)
     this.hardcore = save?.hardcore ?? hardcore
     this.open = world.doors.map(() => false)
     if (save) {
@@ -127,7 +125,7 @@ export class Game {
   save(): SavedWorld {
     return {
       version: SAVE_VERSION,
-      seed: this.seed,
+      seed: this.rng.state(),
       time: this.time,
       hardcore: this.hardcore,
       open: this.open,
@@ -175,9 +173,14 @@ export class Game {
       const { x, y, z, id, mode, kind, yaw, timer, hp, speed, skin, hit } = m
       animals.push({ x, y, z, id, mode, kind, yaw, timer, hp, speed, skin, hit })
     }
-    const caches = this.caches.filter(
-      (c) => c.model === 'airdrop' || dist2(p, c) < (c.model === 'static' ? 12 ** 2 : 160 ** 2),
-    )
+    const caches: Cache[] = []
+    for (const c of this.caches) {
+      // Only nearby players receive an inventory. Supply drops still appear
+      // on everyone's map, and parcels remain visible out to their draw range.
+      const d = dist2(p, c)
+      if (c.model !== 'airdrop' && d >= (c.model === 'static' ? 12 ** 2 : 94 ** 2)) continue
+      caches.push(d < 6 ** 2 && (!c.lands || c.lands <= this.time) ? c : { ...c, bag: {} })
+    }
     return {
       player: p,
       others,
@@ -507,6 +510,7 @@ export class Game {
       }
       case 'cell':
       case 'coil':
+        if (p.car >= 0) return this.notice(p, 'Leave the truck to install components')
         return this.activate(p, 'relay')
       default:
         return this.notice(p, 'Already fitted')
@@ -519,8 +523,13 @@ export class Game {
     const pos = this.world.at(offset(p, p.yaw, 0, 1.58))
     if (
       p.car >= 0 ||
+      p.swimming ||
+      p.jump > 0 ||
       p.indoors ||
       pos.y < 0.8 ||
+      Math.abs(pos.y - p.y) > 0.48 ||
+      blockedByTruck(this.cars, pos, 0.62) ||
+      this.caches.some((c) => c.model === 'stash' && distance(c, pos) < 1.55) ||
       this.world.blocked(pos.x, pos.z, pos.y, 0.7, 1.85, this.open) ||
       this.world.inside(pos) ||
       this.fires.some((f) => distance(f, pos) < 2.5)
@@ -836,7 +845,6 @@ export class Game {
           change(p.bag, w.ammo, -amount)
         }
       }
-      if (input.fire && (p.gun === 'carbine' || !isGun(p.gun))) this.shoot(p)
       if (p.car >= 0) {
         const c = this.cars[p.car]
         if (c.driver === p.id) {
@@ -871,7 +879,10 @@ export class Game {
               sound(this.mobs, c, 58, this.time)
           }
         }
-      } else movePlayer(this.world, p, input, dt, this.open, this.cars)
+      } else {
+        movePlayer(this.world, p, input, dt, this.open, this.cars)
+        if (input.fire && (p.gun === 'carbine' || !isGun(p.gun))) this.shoot(p)
+      }
       this.vitals(p, dt, rain, air)
       if (p.hp > 0) players.push(p)
     }

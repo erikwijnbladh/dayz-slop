@@ -1,6 +1,6 @@
 import type { Car, Control, Player } from './state.ts'
 import type { Vec } from './math.ts'
-import { clamp, dir, distance, mix, offset } from './math.ts'
+import { clamp, dir, distance, mix, offset, TAU } from './math.ts'
 import type { World } from './world.ts'
 import { EXTENT, roadDistance } from './terrain.ts'
 import { onPier } from './harbour.ts'
@@ -124,7 +124,7 @@ export function drive(
     impact = Math.abs(car.speed)
     car.speed = 0
   } else {
-    car.yaw = yaw
+    car.yaw = yaw % TAU
     car.x = proposed.x
     car.z = proposed.z
     car.y = world.ground(car.x, car.z)
