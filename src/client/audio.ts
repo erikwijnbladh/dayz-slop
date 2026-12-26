@@ -2,6 +2,7 @@ import type { Message, View } from '../sim/state.ts'
 import { climate } from '../sim/state.ts'
 import { bearing, deltaAngle, distance } from '../sim/math.ts'
 import { prefs } from './preferences.ts'
+import { asset } from './assets.ts'
 
 const names = [
   'coast',
@@ -42,7 +43,7 @@ export class FieldAudio {
       this.loaded = Promise.all(
         names.map(async (name) => {
           try {
-            const data = await fetch('/sound/' + name + '.mp3')
+            const data = await fetch(asset('/sound/' + name + '.mp3'))
             const buffer = await ctx.decodeAudioData(await data.arrayBuffer())
             this.samples.set(name, buffer)
             if (name === 'coast' || name === 'rain') {

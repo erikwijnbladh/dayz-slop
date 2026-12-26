@@ -4,6 +4,7 @@ import { climate, elapsed } from '../sim/state.ts'
 import type { View } from '../sim/state.ts'
 import { getSave, prefs } from '../client/preferences.ts'
 import { localDistrict } from '../sim/terrain.ts'
+import { standalone } from '../client/assets.ts'
 
 const nav = (id: string, label: string, glyph: Icon, primary = false) =>
   button(id, label, glyph, 'nav-item' + (primary ? ' primary' : ''), primary ? icon('ChevronRight') : '')
@@ -27,12 +28,12 @@ export function showHome() {
     <nav id="main-nav" aria-label="Main menu">
       ${nav('solo', exists ? 'Continue' : data ? 'Respawn' : 'Play solo', 'Play', true)}
       ${resume}
-      ${nav('online', 'Multiplayer', 'Users')}
+      ${standalone ? (!data ? nav('new', 'Difficulty', 'Skull') : '') : nav('online', 'Multiplayer', 'Users')}
       ${data ? nav('new', 'New survivor', 'Plus') : ''}
       ${nav('guide', 'Field manual', 'BookOpen')}
       ${nav('settings', 'Settings', 'Settings')}
     </nav>
-    <div class="build"><b></b> <span>BUILD 0.1.0</span> <em>/</em> ALPHA</div>
+    <div class="build"><b></b> <span>BUILD 0.1.0</span> <em>/</em> ${standalone ? 'OFFLINE' : 'ALPHA'}</div>
     <div class="telemetry"><div class="region">${icon('MapPin')} <b>Brannvik</b> <i></i> South coast</div>
       <div class="weather">${icon(weather.rain > 0.12 ? 'CloudRain' : 'Cloud')} ${weather.air}°C <em>/</em> ${weather.clock} <em>/</em> Day ${weather.day.toString().padStart(2, '0')}</div>
     </div>
@@ -103,7 +104,7 @@ export function newLife() {
     'New survivor',
     'RefreshCw',
     `
-    <p>Starting again replaces your solo save, including any gear left on the coast.</p>
+    <p>${getSave() ? 'Starting again replaces your solo save, including any gear left on the coast.' : 'Choose your starting gear and the number of infected on the island.'}</p>
     <div class="choice">
       ${button('restart', 'Standard', 'Crosshair', '', icon('ChevronRight'))}
       <p>Start with a hunting rifle, three rounds and basic supplies.</p>
@@ -247,7 +248,7 @@ export function guide() {
       <h4>The last relay</h4>
       <p>Find the battery in the port warehouse and the tuning coil in the fort barracks. Install both at Skarn. Stay on foot within 45 m for 45 seconds. Watch for a parachute above the drop zone. Anyone can loot the relief supplies.</p>
       <h4>Saving</h4>
-      <p>Solo play saves to this browser. Multiplayer saves on the host. Dying leaves your equipment where you fell. Fresh supplies return to unattended, empty containers over time.</p>
+      <p>Solo play saves to this browser. ${standalone ? 'Keep the game file in the same folder to preserve your save.' : 'Multiplayer saves on the host.'} Dying leaves your equipment where you fell. Fresh supplies return to unattended, empty containers over time.</p>
     </div>
     <div class="actions">${button('back', 'Back', 'ArrowLeft')}</div>`,
     'manual',

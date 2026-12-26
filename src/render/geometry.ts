@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { asset } from '../client/assets.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 const textures = [
@@ -53,7 +54,7 @@ export class Materials {
     let count = 0
     await Promise.all(
       textures.map(async (key) => {
-        const t = await loader.loadAsync('/terrain/' + key + '.webp')
+        const t = await loader.loadAsync(asset('/terrain/' + key + '.webp'))
         if (!key.endsWith('Mask')) t.colorSpace = T.SRGBColorSpace
         t.wrapS = t.wrapT = T.RepeatWrapping
         t.anisotropy = 4
