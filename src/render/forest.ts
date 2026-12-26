@@ -204,6 +204,8 @@ export class Forest {
   prevYaw = 100
   prevAspect = 0
   prevDetail = ''
+  grassOrigin = new T.Vector3(1e4, 0, 0)
+  grassDetail = ''
   constructor(scene: T.Scene, m: Materials, world: World, software = false) {
     this.world = world
     this.sparse = software
@@ -262,7 +264,11 @@ export class Forest {
     this.rocks.instanceMatrix.setUsage(T.DynamicDrawUsage)
     scene.add(this.rocks)
   }
-  update(camera: T.PerspectiveCamera, far: number, detail: string) {
+  update(camera: T.PerspectiveCamera, far: number, detail: string, day: number) {
+    for (const { far } of this.sets) {
+      const mat = far.material as T.MeshBasicMaterial
+      mat.color.setRGB(0.12 + day * 0.88, 0.18 + day * 0.82, 0.28 + day * 0.72)
+    }
     const p = camera.position,
       yaw = -camera.rotation.y
     const optimize = this.sparse && detail !== 'high'
@@ -334,6 +340,9 @@ export class Forest {
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
       }
     }
+    if (this.grassOrigin.distanceToSquared(p) < 2.4 ** 2 && this.grassDetail === detail) return
+    this.grassOrigin.copy(p)
+    this.grassDetail = detail
     this.scatter(
       p,
       optimize ? (detail === 'low' ? 12 : 16) : detail === 'high' ? 39 : detail === 'medium' ? 30 : 19,

@@ -307,6 +307,11 @@ export class FirstPerson {
     )
     this.group.add(this.flash, this.flare)
   }
+  reset() {
+    this.kick = 0
+    this.swing = 0
+    this.draw = 0
+  }
   event(e: Message) {
     if (e.kind === 'shot') this.kick = 1
     if (e.kind === 'swing') this.swing = 1

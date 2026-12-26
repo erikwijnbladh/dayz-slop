@@ -125,18 +125,26 @@ export class Hud {
       'scaleX(' + clamp(1 - remaining / (drop ? FLIGHT_SECONDS : RELAY_SECONDS)) + ')'
   }
   private rain(time: number, rain: number) {
-    const c = $<HTMLCanvasElement>('#rain'),
-      ctx = c.getContext('2d')!
-    const w = innerWidth,
-      h = innerHeight
+    const c = $<HTMLCanvasElement>('#rain')
+    if (rain < 0.08) {
+      if (!c.hidden) c.hidden = true
+      return
+    }
+    if (c.hidden) c.hidden = false
+    const ctx = c.getContext('2d')!
+    const scale = Math.min(
+      1,
+      Math.sqrt((prefs.quality === 'high' ? 1100000 : 410000) / (innerWidth * innerHeight)),
+    )
+    const w = Math.round(innerWidth * scale),
+      h = Math.round(innerHeight * scale)
     if (w !== c.width || h !== c.height) {
       c.width = w
       c.height = h
     }
     ctx.clearRect(0, 0, w, h)
-    if (rain < 0.08) return
     ctx.strokeStyle = '#e2ebec'
-    ctx.lineWidth = 1
+    ctx.lineWidth = Math.max(0.66, scale)
     for (let i = 0; i < this.drops.length * rain; i++) {
       const [u, v, s, t] = this.drops[i]
       const x = ((u + time * 0.071 * s) % 1) * w,
@@ -144,7 +152,7 @@ export class Hud {
       ctx.globalAlpha = t * rain * 0.57
       ctx.beginPath()
       ctx.moveTo(x, y)
-      ctx.lineTo(x + s * 1.46, y + 17 * s)
+      ctx.lineTo(x + s * 1.46 * scale, y + 17 * s * scale)
       ctx.stroke()
     }
   }

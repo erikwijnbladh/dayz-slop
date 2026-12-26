@@ -175,11 +175,12 @@ export class Renderer {
     const lean = this.software && cfg.quality !== 'high'
     const far = cfg.quality === 'low' ? 164 : cfg.quality === 'medium' ? (lean ? 202 : 253) : 325
     this.coast.update(cam, this.fog, v.time, day, light.rain, far, lean)
-    this.forest.update(cam, far, cfg.quality)
+    this.forest.update(cam, far, cfg.quality, day)
     this.town.update(v, dt, this.mats, far)
-    this.actors.update(v, third, dt)
+    this.actors.update(v, third, dt, cam, lean)
     this.webgl.render(this.scene, this.camera)
     if (!third && !p.swimming)
       this.hands.render(this.webgl, v, this.aim, this.step, this.bob, day, cfg.motion, dt)
+    else this.hands.reset()
   }
 }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Model, HALF, PI, paintSurface } from './geometry.ts'
 import type { Materials } from './geometry.ts'
 import { weapon } from './arms.ts'
+import { Distant } from './distant.ts'
 import { clamp, deltaAngle, dist2 } from '../sim/math.ts'
 import type { Animal, Survivor, View } from '../sim/state.ts'
 import type { Weapon } from '../sim/items.ts'
@@ -244,15 +245,23 @@ interface Rig {
   gun?: Weapon
   timeDead: number
   id: string
+  appearance: string
 }
 export class Actors {
   m: Materials
   scene: T.Scene
   rigs = new Map<string, Rig>()
   blob = shadowBlob()
+  distant: Distant
+  pool = new Map<string, Rig[]>()
+  weapons = new Map<Weapon, T.Group>()
+  projection = new T.Matrix4()
+  frustum = new T.Frustum()
+  bounds = new T.Sphere(new T.Vector3(), 1.52)
   constructor(scene: T.Scene, m: Materials) {
     this.scene = scene
     this.m = m
+    this.distant = new Distant(m, scene)
   }
   private create(
     id: string,
@@ -260,18 +269,30 @@ export class Actors {
     kind: 'deer' | 'infected' | 'survivor',
     entity: Animal | Survivor,
   ) {
-    const group = new T.Group(),
-      shadow = this.blob.clone()
-    const rig: Rig = { id, group, phase: 0, shadow, timeDead: 0 }
-    if (kind === 'deer') {
-      rig.deer = deer(this.m)
-      group.add(rig.deer.root)
-    } else {
-      rig.body = human(this.m, skin, kind === 'infected')
-      group.add(rig.body.root)
+    const appearance = kind + (kind === 'infected' ? skin : '')
+    let rig = this.pool.get(appearance)?.pop()
+    if (!rig) {
+      const group = new T.Group(),
+        shadow = this.blob.clone()
+      rig = { id, appearance, group, phase: 0, shadow, timeDead: 0 }
+      if (kind === 'deer') {
+        rig.deer = deer(this.m)
+        group.add(rig.deer.root)
+      } else {
+        rig.body = human(this.m, skin, kind === 'infected')
+        group.add(rig.body.root)
+      }
+      // The sun map is cached for static surfaces. A separate footprint
+      // follows the actor to avoid frozen silhouettes on the ground.
+      group.traverse((o) => (o.castShadow = false))
+      group.add(shadow)
+      shadow.position.y = 0.045
     }
-    group.add(shadow)
-    shadow.position.y = 0.045
+    const group = rig.group
+    rig.id = id
+    rig.timeDead = 0
+    rig.phase = 0
+    group.visible = true
     group.position.set(entity.x, entity.y, entity.z)
     group.rotation.y = -entity.yaw
     this.scene.add(group)
@@ -341,18 +362,33 @@ export class Actors {
       if (r.gun !== e.gun) {
         r.gun = e.gun
         mount.clear()
-        if (r.gun !== 'hands') mount.add(weapon(this.m, r.gun))
+        if (r.gun !== 'hands') {
+          if (!this.weapons.has(r.gun)) this.weapons.set(r.gun, weapon(this.m, r.gun))
+          mount.add(this.weapons.get(r.gun)!.clone())
+        }
       }
       mount.rotation.set(e.attack * 0.22, e.aim ? 0 : 0.1, 0)
       mount.position.y = 0.335 + (e.aim ? 0.086 : 0) - Math.min(0.11, e.reloading * 0.22)
     }
   }
-  update(view: View, third: boolean, dt: number) {
+  update(view: View, third: boolean, dt: number, camera: T.PerspectiveCamera, lean: boolean) {
     const keep = new Set<string>()
+    this.distant.begin()
+    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    this.frustum.setFromProjectionMatrix(this.projection)
+    const threshold = Math.min(138, ((lean ? 24 : 43) * 70) / camera.fov)
     const add = (e: Animal | Survivor) => {
       const isAnimal = 'kind' in e
       const id = (isAnimal ? 'mob:' : 'person:') + e.id
-      if (dist2(e, view.player) > 143 ** 2 || (!isAnimal && e.car >= 0)) return
+      if (!isAnimal && e.car >= 0) return
+      this.bounds.center.set(e.x, e.y + 0.84, e.z)
+      const d = dist2(e, view.player)
+      if (!this.frustum.intersectsSphere(this.bounds)) return
+      if (e.hp > 0 && d > threshold ** 2) {
+        this.distant.add(e, view.time)
+        return
+      }
+      if (e.hp <= 0 && d > (threshold + 8) ** 2) return
       keep.add(id)
       const rig =
         this.rigs.get(id) ?? this.create(id, isAnimal ? e.skin : 1, isAnimal ? e.kind : 'survivor', e)
@@ -361,13 +397,20 @@ export class Actors {
     for (const animal of view.animals) add(animal)
     for (const survivor of view.others) add(survivor)
     if (third) add(view.player)
-    for (const [id, r] of this.rigs)
-      if (!keep.has(id)) {
-        this.scene.remove(r.group)
-        this.rigs.delete(id)
+    this.distant.finish()
+    for (const [id, r] of this.rigs) {
+      if (keep.has(id)) continue
+      this.scene.remove(r.group)
+      this.rigs.delete(id)
+      let pool = this.pool.get(r.appearance)
+      if (!pool) this.pool.set(r.appearance, (pool = []))
+      if (pool.length < 10) pool.push(r)
+      else {
+        r.body?.mount.clear()
         r.group.traverse((o) => {
           if (o instanceof T.Mesh && o !== r.shadow) o.geometry.dispose()
         })
       }
+    }
   }
 }

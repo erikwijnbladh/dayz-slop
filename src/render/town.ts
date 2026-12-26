@@ -8,7 +8,7 @@ import { harbour, fishingBoat } from './harbour.ts'
 import type { World } from '../sim/world.ts'
 import { dist2, mix, offset, random } from '../sim/math.ts'
 import type { Point } from '../sim/math.ts'
-import type { View } from '../sim/state.ts'
+import type { View, Cache, Fire } from '../sim/state.ts'
 
 function tower(m: Materials, height: number) {
   const a = new Model(m)
@@ -116,6 +116,7 @@ export class Town {
   towers: T.Mesh[] = []
   cars: T.Group[] = []
   dynamic = new Map<number, T.Object3D>()
+  private models = new Map<number, string>()
   bag: T.Group
   flame: T.Group
   boat: T.Group
@@ -146,6 +147,7 @@ export class Town {
     for (const b of w.houses) {
       add(building(m, b), b)
       const door = doorModel(m, b)
+      door.root.traverse((o) => (o.castShadow = false))
       this.doors.push(door)
       addDynamic(door.root, b, 100)
     }
@@ -288,6 +290,7 @@ export class Town {
     siteProps(m, w, add)
     harbour(m, w, add)
     this.boat = fishingBoat(m)
+    this.boat.traverse((o) => (o.castShadow = false))
     addDynamic(this.boat, this.boat.position, 251)
     for (const [x, z, h] of [
       [mast.x, mast.z, 65],
@@ -336,6 +339,7 @@ export class Town {
       let obj = this.cars[c.id]
       if (!obj) {
         obj = carModel(m, true)
+        obj.traverse((o) => (o.castShadow = false))
         this.cars[c.id] = obj
         this.scene.add(obj)
         obj.position.set(c.x, c.y, c.z)
@@ -355,21 +359,35 @@ export class Town {
       obj.rotation.x = slope
     }
     const keep = new Set<number>()
-    for (const obj of [...view.caches, ...view.fires]) {
+    const entities: (Cache | Fire)[] = [...view.caches, ...view.fires]
+    for (const obj of entities) {
       if ('model' in obj && (obj.model === 'static' || obj.model === 'airdrop')) continue
       keep.add(obj.id)
-      if (!this.dynamic.has(obj.id)) {
-        const node = 'model' in obj ? this.bag.clone() : this.flame.clone()
-        node.position.set(obj.x, obj.y + 0.03, obj.z)
+      const kind = 'model' in obj ? obj.model : 'fire'
+      let node = this.dynamic.get(obj.id)
+      if (!node || kind !== this.models.get(obj.id)) {
+        if (node) this.scene.remove(node)
+        node = 'model' in obj ? this.bag.clone() : this.flame.clone()
+        node.traverse((o) => (o.castShadow = false))
         this.scene.add(node)
         this.dynamic.set(obj.id, node)
+        this.models.set(obj.id, kind)
       }
-      if (!('model' in obj)) this.dynamic.get(obj.id)!.scale.y = 0.97 + Math.sin(view.time * 11) * 0.1
+      node.position.set(obj.x, obj.y + 0.03, obj.z)
+      const d = dist2(p, obj)
+      node.visible = d < 90 ** 2
+      if (!('model' in obj)) {
+        node.scale.y = 0.97 + Math.sin(view.time * 11) * 0.1
+        const light = node.children[node.children.length - 1] as T.PointLight
+        light.visible = d < 30 ** 2
+        light.intensity = 8.5 + Math.sin(view.time * 19) * 0.65 + Math.cos(view.time * 7.8) * 0.45
+      }
     }
     for (const [id, obj] of this.dynamic)
       if (!keep.has(id)) {
         this.scene.remove(obj)
         this.dynamic.delete(id)
+        this.models.delete(id)
       }
   }
 }
