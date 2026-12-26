@@ -87,7 +87,10 @@ export class Hud {
     if (e.kind === 'chat') {
       const channel = $('#radio-chat')
       const msg = document.createElement('p')
-      msg.textContent = e.text ?? ''
+      const label = document.createElement('b')
+      label.className = e.nearby ? 'local' : 'radio'
+      label.textContent = e.nearby ? 'Nearby' : 'Radio'
+      msg.append(label, document.createTextNode(e.text ?? ''))
       channel.append(msg)
       if (channel.childElementCount > 4) channel.firstElementChild!.remove()
       setTimeout(() => msg.remove(), 10000)

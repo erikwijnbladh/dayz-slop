@@ -23,7 +23,7 @@ import { deltaAngle, clamp } from './sim/math.ts'
 import { findTarget } from './sim/interact.ts'
 import { slots } from './sim/items.ts'
 import type { Item } from './sim/items.ts'
-import { isArmband } from './sim/state.ts'
+import { CHAT_RANGE, isArmband } from './sim/state.ts'
 import type { Command } from './sim/state.ts'
 import type { ActiveSession } from './client/session.ts'
 import { World } from './sim/world.ts'
@@ -57,6 +57,7 @@ let lastFrame = performance.now(),
   fps = 0,
   lastFps = performance.now()
 let firstStorageWarning = true
+let nearbyChat = true
 const pack = new Inventory()
 const hud = new Hud()
 const modal = $('#modal')
@@ -179,6 +180,7 @@ async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
     loading(0.91, mode === 'online' ? 'Connecting to the coast' : 'Entering Brannvik')
     await nextPaint()
     if (mode === 'online') {
+      nearbyChat = true
       const online = new Online(currentWorld)
       await online.connect((reason) => exit(reason))
       session = online
@@ -323,13 +325,28 @@ function inGame(action: string) {
       const chat = document.createElement('form')
       chat.id = 'chat'
       chat.innerHTML =
-        '<input aria-label="Server chat" placeholder="Message all survivors…" maxlength="120" enterkeyhint="send" autocomplete="off"><button type="button" aria-label="Close chat" data-action="back">×</button>'
+        '<button type="button" id="channel" title="Change audience" aria-label="Change chat audience"></button><input aria-label="Chat message" maxlength="120" enterkeyhint="send" autocomplete="off"><button type="button" aria-label="Close chat" data-action="back">×</button>'
       $('#game').append(chat)
       const text = $<HTMLInputElement>('#chat input')
-      text.focus()
+      const channel = $<HTMLButtonElement>('#channel')
+      const showAudience = () => {
+        channel.textContent = nearbyChat ? 'Nearby' : 'Radio'
+        channel.classList.toggle('radio', !nearbyChat)
+        channel.setAttribute(
+          'aria-label',
+          nearbyChat ? 'Nearby chat. Switch to radio' : 'Radio chat. Switch to nearby',
+        )
+        text.placeholder = nearbyChat ? 'Within ' + CHAT_RANGE + ' m…' : 'Everyone on the island…'
+        text.focus()
+      }
+      showAudience()
+      channel.onclick = () => {
+        nearbyChat = !nearbyChat
+        showAudience()
+      }
       chat.onsubmit = (e) => {
         e.preventDefault()
-        if (text.value.trim()) issue({ type: 'chat', message: text.value })
+        if (text.value.trim()) issue({ type: 'chat', message: text.value, nearby: nearbyChat })
         resume()
       }
       break

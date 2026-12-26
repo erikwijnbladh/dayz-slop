@@ -335,10 +335,12 @@ try {
   await text('#online', 'Chat')
   peer = new WebSocket(url.replace('http', 'ws') + '/live')
   await once(peer, 'open')
-  let band, waved, weapon
+  let band, waved, weapon, heardNearby
   peer.on('message', (data) => {
     const packet = JSON.parse(data.toString())
     if (packet.kind !== 'frame') return
+    if (packet.events.some((e) => e.kind === 'chat' && e.nearby && e.text === 'Nora · On my way'))
+      heardNearby = true
     const nora = packet.view.others.find((p) => p.name === 'Nora')
     if (nora) {
       band = nora.band
@@ -354,13 +356,17 @@ try {
   peer.send(JSON.stringify({ kind: 'action', command: { type: 'chat', message: 'Meet at the pier' } }))
   await text('#radio-chat', 'Liv · Meet at the pier')
   await hit('Enter')
+  await text('#channel', 'Nearby')
   await page.locator('#chat input').fill('On my way')
   await hit('Enter')
   await text('#radio-chat', 'Nora · On my way')
+  await text('#radio-chat .local', 'Nearby')
+  await text('#radio-chat .radio', 'Radio')
   assert.equal(band, 'Blue')
   assert.equal(weapon, 'hands')
   assert.ok(waved)
   await shot('shared')
+  assert.ok(heardNearby)
   await pauseAndExit()
   assert.deepEqual(await save(), alive)
   assert.ok(await page.evaluate(() => localStorage.getItem('greyhaven.auth')))
@@ -411,6 +417,9 @@ try {
   await tap('wave')
   await text('#alerts', 'Waving')
   await tap('chat')
+  await text('#channel', 'Nearby')
+  await page.locator('#channel').tap()
+  await text('#channel', 'Radio')
   await page.locator('#chat input').fill('At the fort')
   await shot('mobile-type')
   await hit('Enter')
@@ -427,7 +436,8 @@ try {
     }),
   )
   await tap('chat')
-  await page.locator('#chat button').tap()
+  await text('#channel', 'Radio')
+  await page.locator('#chat [data-action=back]').tap()
   await page.locator('#chat').waitFor({ state: 'detached' })
   await tap('pause')
   await click('exit')

@@ -1,7 +1,8 @@
-import { isArmband } from './state.ts'
+import { isArmband, CHAT_RANGE } from './state.ts'
 import type { Command, Control, Message, View, Armband } from './state.ts'
 import { isWeapon, items } from './items.ts'
-import { clamp } from './math.ts'
+import { clamp, dist2 } from './math.ts'
+import type { Point } from './math.ts'
 
 export const PROTOCOL = 1
 export type ClientPacket =
@@ -15,6 +16,13 @@ export type ServerPacket =
 
 function number(v: unknown, limit = 1) {
   return typeof v === 'number' && Number.isFinite(v) ? clamp(v, -limit, limit) : 0
+}
+// The host chooses the audience before serializing each peer's snapshot.
+export function receivesEvent(e: Message, receiver: Point & { id: string }) {
+  if (e.target) return e.target === receiver.id
+  if (e.kind === 'chat')
+    return !e.nearby || e.actor === receiver.id || dist2(e, receiver) <= CHAT_RANGE ** 2
+  return e.kind === 'radio' || dist2(e, receiver) < 240 ** 2
 }
 export function parsePacket(raw: string): ClientPacket | null {
   let packet: ClientPacket
@@ -83,7 +91,11 @@ export function parsePacket(raw: string): ClientPacket | null {
         case 'dismantle':
           return Number.isSafeInteger(c.id) ? packet : null
         case 'chat':
-          return typeof c.message === 'string' && c.message.length <= 150 ? packet : null
+          return typeof c.message === 'string' &&
+            c.message.length <= 150 &&
+            (c.nearby === undefined || typeof c.nearby === 'boolean')
+            ? packet
+            : null
         case 'interact':
           return typeof c.target === 'string' && c.target.length <= 40 ? packet : null
         case 'drop':

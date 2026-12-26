@@ -14,9 +14,8 @@ import { Game } from '../src/sim/game.ts'
 import { World } from '../src/sim/world.ts'
 import { MAX_PLAYERS, STEP_TIME, idle } from '../src/sim/state.ts'
 import type { SavedWorld } from '../src/sim/state.ts'
-import { parsePacket, PROTOCOL } from '../src/sim/protocol.ts'
+import { parsePacket, PROTOCOL, receivesEvent } from '../src/sim/protocol.ts'
 import type { ServerPacket } from '../src/sim/protocol.ts'
-import { dist2 } from '../src/sim/math.ts'
 
 const dev = process.argv.includes('--dev')
 const port = Number(process.env.PORT ?? 3000)
@@ -231,11 +230,7 @@ setInterval(() => {
     for (const [socket, peer] of peers) {
       if (!peer.id || socket.bufferedAmount > 131072) continue
       const view = game.view(peer.id)
-      const events = game.events.filter((e) =>
-        e.target
-          ? e.target === peer.id
-          : e.kind === 'chat' || e.kind === 'radio' || dist2(e, view.player) < 240 ** 2,
-      )
+      const events = game.events.filter((e) => receivesEvent(e, view.player))
       send(socket, { kind: 'frame', view, events, ack: peer.ack })
     }
     game.events.length = 0

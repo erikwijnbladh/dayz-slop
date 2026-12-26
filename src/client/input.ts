@@ -237,7 +237,7 @@ export class Input {
     root.innerHTML = `
       <div id="joystick"><b></b></div>
       <div class="top-touch">${pad('camera', 'Camera', 'Eye')}${pad('light', 'Flashlight', 'Flashlight')}${pad('map', 'Map', 'Map')}${pad('inventory', 'Inventory', 'Backpack')}${pad('pause', 'Pause', 'Pause')}</div>
-      <div class="social-touch">${pad('chat', 'Server chat', 'MessageCircle')}${pad('wave', 'Wave', 'Hand')}</div>
+      <div class="social-touch">${pad('chat', 'Chat', 'MessageCircle')}${pad('wave', 'Wave', 'Hand')}</div>
       <div class="move-touch">${pad('KeyC', 'Crouch', 'PersonStanding')}${pad('Space', 'Jump', 'ArrowUpRight')}</div>
       ${pad('aim', 'Aim', 'Crosshair', 'aim-hold')}${pad('fire', 'Attack', 'Target', 'fire-hold')}
       ${pad('interact', 'Interact', 'Hand', 'hand-tap')}${pad('reload', 'Reload', 'RefreshCw', 'reload-tap')}${pad('next', 'Cycle weapons', 'ChevronsRight', 'cycle-tap')}`

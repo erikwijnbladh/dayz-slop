@@ -1800,6 +1800,35 @@ kbd {
 }
 #chat input {
   margin: 0;
+  min-width: 0;
+}
+#chat #channel,
+#radio-chat b {
+  font:
+    600 11px 'IBM Plex Mono',
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  color: #b0dbb3;
+}
+#chat #channel {
+  width: 76px;
+  flex: none;
+  background: #16281def;
+}
+#chat #channel.radio,
+#radio-chat .radio {
+  color: var(--bright);
+}
+#chat #channel.radio {
+  background: #352418ee;
+}
+#radio-chat b {
+  padding: 0 7px 0 2px;
+  font-size: 0.85em;
+}
+#chat #channel:hover {
+  border-color: currentColor;
 }
 @media (max-width: 970px) {
   #controls {

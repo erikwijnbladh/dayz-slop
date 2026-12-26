@@ -6,6 +6,7 @@ import { clamp, smooth, TAU } from './math.ts'
 export const STEP_TIME = 1 / 30
 export const SAVE_VERSION = 1
 export const MAX_PLAYERS = 12
+export const CHAT_RANGE = 40
 export const RELAY_SECONDS = 45
 export const RELAY_RADIUS = 45
 export const FLIGHT_SECONDS = 22
@@ -59,7 +60,7 @@ export type Command =
   | { type: 'store'; id: number; item: Item; all?: boolean }
   | { type: 'dismantle'; id: number }
   | { type: 'interact'; target: string }
-  | { type: 'chat'; message: string }
+  | { type: 'chat'; message: string; nearby?: boolean }
 
 export interface Cast extends Point {
   bite: number
@@ -282,6 +283,7 @@ export interface Message extends Point {
     | 'engine'
     | 'radio'
   text?: string
+  nearby?: boolean
   actor?: string
   target?: string
   weapon?: Weapon

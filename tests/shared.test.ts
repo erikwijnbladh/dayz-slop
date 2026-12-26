@@ -82,10 +82,14 @@ test(
       const sock = new WebSocket(server.url.replace('http', 'ws') + '/live', { origin: server.url })
       sockets.push(sock)
       let latest: Frame | undefined, error: string | undefined
+      const chat: string[] = []
       const send = (packet: ClientPacket) => sock.send(JSON.stringify(packet))
       sock.on('message', (raw) => {
         const packet: ServerPacket = JSON.parse(raw.toString())
-        if (packet.kind === 'frame') latest = packet
+        if (packet.kind === 'frame') {
+          latest = packet
+          for (const e of packet.events) if (e.kind === 'chat' && e.text) chat.push(e.text)
+        }
         if (packet.kind === 'error') error = packet.text
       })
       await once(sock, 'open')
@@ -98,7 +102,7 @@ test(
         return latest
       }
       await frame()
-      return { sock, send, frame }
+      return { sock, send, frame, chat }
     }
     const driver = await connect('Mo', 'player-one')
     const rider = await connect('Alma', 'player-two')
@@ -118,6 +122,16 @@ test(
     )
     await rider.frame((f) => f.view.onlineCount === MAX_PLAYERS)
     await assert.rejects(connect('Extra'), /Server full/)
+    // Mo and Alma are in the same cab. All remaining players are down the coast.
+    assert.ok(distance((await peers[0].frame()).view.player, a) > 40)
+    driver.send({ kind: 'action', command: { type: 'chat', message: 'Get in', nearby: true } })
+    const heard = await rider.frame((f) => f.events.some((e) => e.nearby))
+    await peers[0].frame((f) => f.view.time > heard.view.time)
+    assert.deepEqual(rider.chat, ['Mo · Get in'])
+    assert.deepEqual(peers[0].chat, [])
+    rider.send({ kind: 'action', command: { type: 'chat', message: 'Heading north', nearby: false } })
+    await peers[0].frame((f) => f.events.some((e) => e.kind === 'chat'))
+    assert.deepEqual(peers[0].chat, ['Alma · Heading north'])
     driver.send({ kind: 'control', control: { ...idle(), forward: 1 }, seq: 2 })
     const moving = await rider.frame((f) => f.view.cars[0].speed > 3)
     assert.ok(distance(moving.view.player, moving.view.cars[0]) < 0.6)

@@ -786,7 +786,15 @@ export class Game {
         .trim()
         .replace(/[\u0000-\u001f]/g, '')
         .slice(0, 120)
-      if (msg) this.emit({ kind: 'chat', actor: p.id, text: p.name + ' · ' + msg, x: p.x, z: p.z })
+      if (msg)
+        this.emit({
+          kind: 'chat',
+          actor: p.id,
+          nearby: c.nearby,
+          text: p.name + ' · ' + msg,
+          x: p.x,
+          z: p.z,
+        })
       return
     }
     if (c.type === 'respawn') {

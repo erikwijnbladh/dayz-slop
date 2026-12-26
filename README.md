@@ -51,7 +51,7 @@ There are no rounds, shrinking play area or last survivor win condition. Fish fr
 | Mouse wheel | Cycle carried weapons or zoom the map |
 | M | Map, radio log and waypoints |
 | V, H | Switch perspective, toggle instruments |
-| G, Enter | Wave, open server chat in multiplayer |
+| G, Enter | Wave, open nearby or radio chat in multiplayer |
 | Escape or P | Close a panel or pause |
 
 In a truck, W and S control the throttle, brake and reverse. Steer with A and D. Press V to switch between the cab and the chase camera. Look around with the mouse. The driver can switch on the headlights with F. If mouse capture is unavailable, drag to look and click to fire. Touch controls put a movement stick on the left and action buttons on the right. Drag the world to look. Graphics, field of view, camera motion, mouse sensitivity, audio and input options are in **Settings**.
@@ -60,7 +60,7 @@ In a truck, W and S control the throttle, brake and reverse. Steer with A and D.
 
 Run one server with `npm start` after building. Other players on a trusted LAN can open `http://<host-address>:3000` and choose **Multiplayer**. Use a separate device or browser profile for each person. Each browser stores a private reconnect token for its survivor. The host resolves movement, loot, combat, AI, vehicles and the radio event. Friendly fire is enabled.
 
-Pick an armband colour before joining so you can recognise friends at a distance. Anyone can wear any colour. Press **G** to wave or **Enter** to message everyone. Touchscreens have dedicated buttons for both. To help a bleeding survivor, face them at close range and press **E**. This uses a bandage from your own pack, or a medkit if you have no bandages.
+Pick an armband colour before joining so you can recognise friends at a distance. Anyone can wear any colour. Press **G** to wave or **Enter** to chat. Nearby reaches other players within 40 metres. Select the **Nearby** button to switch to **Radio** and reach the whole island. The game remembers your choice until you leave the server. Touchscreens have dedicated buttons for waving and chat. To help a bleeding survivor, face them at close range and press **E**. This uses a bandage from your own pack, or a medkit if you have no bandages.
 
 - The server binds to `0.0.0.0` by default. Set `HOST=127.0.0.1` for local-only play, or `PORT` to change ports. The status route is `/status` and the WebSocket endpoint is `/live`.
 - Set `HARDCORE=1` when starting a **new** server world for unarmed starts and harsher conditions. The multiplayer screen displays the current difficulty. Existing worlds keep the difficulty they were created with.
