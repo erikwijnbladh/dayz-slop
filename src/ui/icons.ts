@@ -1,5 +1,6 @@
 import {
   createElement,
+  Mic,
   Save,
   Download,
   Upload,
@@ -99,6 +100,7 @@ import {
   Flag,
 } from 'lucide'
 const icons = {
+  Mic,
   Save,
   Download,
   Upload,

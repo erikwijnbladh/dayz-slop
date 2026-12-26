@@ -6,11 +6,12 @@ import type { Point } from './math.ts'
 
 export const PROTOCOL = 1
 export type ClientPacket =
-  | { kind: 'join'; name: string; band?: Armband; token?: string; version: number }
+  | { kind: 'join'; name: string; band?: Armband; token?: string; version: number; voice?: boolean }
+  | { kind: 'voice'; enabled: boolean }
   | { kind: 'control'; control: Control; seq: number }
   | { kind: 'action'; command: Command }
 export type ServerPacket =
-  | { kind: 'welcome'; token: string; version: number }
+  | { kind: 'welcome'; token: string; version: number; voice?: boolean }
   | { kind: 'frame'; view: View; events: Message[]; ack: number }
   | { kind: 'error'; text: string }
 
@@ -47,8 +48,11 @@ export function parsePacket(raw: string): ClientPacket | null {
         band: isArmband(packet.band) ? packet.band : undefined,
         token: typeof packet.token === 'string' ? packet.token.slice(0, 64) : '',
         version: packet.version,
+        voice: packet.voice === true,
       }
     }
+    case 'voice':
+      return typeof packet.enabled === 'boolean' ? packet : null
     case 'control': {
       const c = packet.control
       if (!c || typeof c !== 'object' || !Number.isSafeInteger(packet.seq)) return null

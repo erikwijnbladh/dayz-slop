@@ -2387,3 +2387,85 @@ kbd {
 .is-touch #radio-chat p {
   font-size: 11px;
 }
+
+/* Push-to-talk stays visible when the other instruments are hidden. */
+#voice-status {
+  position: absolute;
+  right: max(24px, 3.4vw);
+  top: calc(3.2vh + 36px);
+  z-index: 3;
+  background: #101914e6;
+  color: #b6d2b1;
+  border-left: 2px solid currentColor;
+  padding: 8px 11px;
+  max-width: min(310px, 55vw);
+  font: 500 12px var(--mono);
+  pointer-events: none;
+}
+#voice-status.talking {
+  color: var(--bright);
+}
+#voice-status:empty,
+#touch:not(.has-voice) [data-pad='talk'] {
+  display: none;
+}
+.voice-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  margin-top: 10px;
+  cursor: pointer;
+  font: 600 19px var(--cond);
+  text-transform: uppercase;
+  letter-spacing: 0.042em;
+}
+.voice-opt input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--orange);
+  margin: 0;
+}
+.voice-opt .icon {
+  margin-left: auto;
+  height: 19px;
+  width: 19px;
+  color: var(--muted);
+}
+.voice-opt:has(:checked) .icon {
+  color: var(--bright);
+}
+.shared-coast .voice-opt + .note {
+  margin-top: 0;
+  letter-spacing: 0.025em;
+}
+.shared-coast .note + .note {
+  margin-top: 9px;
+  letter-spacing: 0.025em;
+}
+.pause .voice-opt {
+  margin: 4px 14px;
+}
+#touch.has-voice:not([hidden]) ~ #voice-status {
+  right: 12px;
+  top: calc(16px + clamp(36px, 6.1vw, 56px) * 2.1);
+  font-size: 11px;
+}
+@media (max-height: 790px) {
+  .shared-coast .session-box {
+    padding: 13px 15px;
+  }
+  .shared-coast .panel > header {
+    padding-block: 10px;
+  }
+  .shared-coast .panel-body {
+    padding-block: 17px;
+  }
+  .shared-coast .actions {
+    margin-top: 16px;
+  }
+  .shared-coast .text-field,
+  .shared-coast #armbands {
+    margin-top: 16px;
+  }
+}

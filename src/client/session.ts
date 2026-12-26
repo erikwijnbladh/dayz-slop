@@ -10,6 +10,8 @@ import { movePlayer } from '../sim/movement.ts'
 import type { SoloSave } from './preferences.ts'
 import type { Navigation } from './navigation.ts'
 import { isNavigation } from './navigation.ts'
+import type { FieldAudio } from './audio.ts'
+import { Voice } from './voice.ts'
 
 interface Session {
   online: boolean
@@ -22,6 +24,7 @@ interface Session {
 }
 export class Solo implements Session {
   online = false
+  voice?: never
   game: Game
   view: View
   acc = 0
@@ -76,6 +79,8 @@ export class Solo implements Session {
 
 export class Online implements Session {
   online = true
+  voice: Voice
+  private supportsVoice = false
   world: World
   socket!: WebSocket
   view!: View
@@ -88,12 +93,18 @@ export class Online implements Session {
   latest?: View
   navigation: Navigation = { notes: [] }
   private chartKey = ''
-  constructor(world: World) {
+  constructor(world: World, audio: FieldAudio, notify: (message: string) => void, status: HTMLElement) {
     this.world = world
+    this.voice = new Voice(this, audio, notify, status)
   }
-  connect(onLoss: (reason: string) => void) {
+  setVoice(enabled: boolean) {
+    this.voice.enable(this.supportsVoice && enabled)
+    if (this.supportsVoice) this.send({ kind: 'voice', enabled: this.voice.active })
+  }
+  connect(onLoss: (reason: string) => void, useVoice: boolean) {
     const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const s = (this.socket = new WebSocket(scheme + '//' + location.host + '/live'))
+    s.binaryType = 'arraybuffer'
     return new Promise<void>((resolve, reject) => {
       let error = 'Cannot reach the shared server. You can still play solo.'
       const timer = window.setTimeout(() => {
@@ -109,9 +120,14 @@ export class Online implements Session {
           name: prefs.name,
           band: prefs.band,
           token: read<string>(joinKey),
+          voice: useVoice,
         }),
       )
       s.addEventListener('message', (e) => {
+        if (e.data instanceof ArrayBuffer) {
+          this.voice.receive(e.data)
+          return
+        }
         const msg: ServerPacket = JSON.parse(e.data)
         if (msg.kind === 'error') {
           error = msg.text
@@ -119,6 +135,8 @@ export class Online implements Session {
         }
         if (msg.kind === 'welcome') {
           write(joinKey, msg.token)
+          this.supportsVoice = !!msg.voice
+          this.voice.enable(this.supportsVoice && useVoice)
           return
         }
         const frame = msg.view
@@ -149,6 +167,7 @@ export class Online implements Session {
       })
       s.addEventListener('close', () => {
         clearTimeout(timer)
+        this.voice.close()
         if (!this.view) reject(Error(error))
         else if (!this.disconnected) onLoss('Connection lost. Rejoin to resume your survivor.')
       })
@@ -183,6 +202,7 @@ export class Online implements Session {
   }
   close() {
     this.disconnected = true
+    this.voice.close()
     this.socket.close()
   }
 }

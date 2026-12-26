@@ -77,6 +77,7 @@ function closeModal() {
   $('#chat')?.remove()
 }
 function overlay(next: Page) {
+  session?.voice?.stop()
   if (page === 'game' || page === 'inventory' || page === 'map' || page === 'chat') input.suspend()
   page = next
   modal.className = ''
@@ -142,7 +143,7 @@ function showPause() {
   if (!session) return
   overlay('pause')
   save()
-  pauseMenu(session.online)
+  pauseMenu(session.online, session.voice?.active)
 }
 function showPack(cache?: number) {
   if (!session) return
@@ -152,6 +153,7 @@ function showPack(cache?: number) {
 }
 async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
   if (page === 'loading') return
+  const useVoice = mode === 'online' && !!$<HTMLInputElement>('#join-voice')?.checked
   closeModal()
   page = 'loading'
   $('#alerts').replaceChildren()
@@ -189,13 +191,19 @@ async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
     await nextPaint()
     if (mode === 'online') {
       nearbyChat = true
-      const online = new Online(currentWorld)
-      await online.connect((reason) => exit(reason))
+      const online = new Online(
+        currentWorld,
+        sound,
+        (message) => toast(message, 'Mic'),
+        $('#voice-status'),
+      )
+      await online.connect((reason) => exit(reason), useVoice)
       session = online
     } else {
       const data = mode === 'resume' ? getSave() : undefined
       session = new Solo(currentWorld, mode === 'hard', data)
     }
+    $('#touch').classList.toggle('has-voice', !!session.voice?.active)
     chart = new FieldMap(currentWorld, session.navigation, save)
     const p = session.view.player
     input.align(p)
@@ -272,6 +280,10 @@ function issue(c: Command) {
   if (page === 'inventory' && !session.online) pack.render(session.view)
 }
 function inGame(action: string) {
+  if (action === 'silence') {
+    session?.voice?.stop()
+    return
+  }
   if (!session || page !== 'game' || !world) return
   const v = session.view,
     p = v.player
@@ -328,6 +340,10 @@ function inGame(action: string) {
       })
       break
     }
+    case 'talk':
+      if (session.voice?.active) void session.voice.start()
+      else if (session.online) toast('Use the pause menu to enable nearby voice', 'Mic')
+      break
     case 'chat': {
       if (!session.online) return
       overlay('chat')
@@ -404,6 +420,7 @@ function loop(now: number) {
   if (p.hp <= 0 && page !== 'death') {
     closeModal()
     overlay('death')
+    session.voice?.silence()
     hud.show(false)
     deathMenu(v)
     save()
@@ -420,7 +437,16 @@ function loop(now: number) {
       sound.refresh(v, page !== 'game')
     }
     const target = findTarget(world, v)
-    hud.update(v, target, input.yaw, chart.waypoint, session.online, fps, input.unlocked)
+    hud.update(
+      v,
+      target,
+      input.yaw,
+      chart.waypoint,
+      session.online,
+      fps,
+      input.unlocked,
+      !!session.voice?.active,
+    )
     sound.step(v, world)
     if (page === 'inventory') pack.render(v)
     else if (page === 'map') chart.draw(v)
@@ -646,6 +672,12 @@ document.addEventListener('click', (e) => {
 })
 document.addEventListener('input', (e) => {
   const el = e.target as HTMLInputElement | HTMLSelectElement
+  if (el.id === 'session-voice' && el instanceof HTMLInputElement && session?.voice) {
+    session.setVoice(el.checked)
+    el.checked = session.voice.active
+    $('#touch').classList.toggle('has-voice', el.checked)
+    return
+  }
   const prop = el.dataset.pref
   if (!prop || !Object.hasOwn(defaults, prop)) return
   let value: unknown = el.value
@@ -682,6 +714,7 @@ document.addEventListener(
   true,
 )
 window.addEventListener('blur', () => {
+  session?.voice?.stop()
   if (page === 'game') {
     input.clear()
     showPause()
@@ -689,10 +722,12 @@ window.addEventListener('blur', () => {
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && session) {
+    session.voice?.stop()
     save()
     if (page === 'game') showPause()
   }
 })
 window.addEventListener('pagehide', () => {
+  session?.voice?.stop()
   if (session) save()
 })

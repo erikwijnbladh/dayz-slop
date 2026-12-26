@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { withinEarshot } from '../src/sim/voice.ts'
 import { Game } from '../src/sim/game.ts'
 import { World } from '../src/sim/world.ts'
 import { offset } from '../src/sim/math.ts'
@@ -91,4 +92,17 @@ test('an occupied truck sounds from its position and changes pitch with speed', 
   p.car = -1
   car.fuel = 0
   assert.equal(engineSound(view(), w, car), undefined)
+})
+
+test('proximity voice ends outside the boundary, on death and for the speaker', () => {
+  const { p, peer } = setup()
+  Object.assign(peer, { x: p.x + 40, z: p.z })
+  assert.ok(withinEarshot(p, peer))
+  assert.ok(!withinEarshot(p, p))
+  peer.x += 0.1
+  assert.ok(!withinEarshot(p, peer))
+  peer.x = p.x
+  peer.hp = 0
+  assert.ok(!withinEarshot(p, peer))
+  assert.ok(!withinEarshot(peer, p))
 })

@@ -58,6 +58,7 @@ Press **M** and open **My notes** to label up to eight places. Choose a spot on 
 | M | Map, radio log and waypoints |
 | V, H | Switch perspective, toggle instruments |
 | G, Enter | Wave, open nearby or radio chat in multiplayer |
+| Hold Q or the mic button | Talk to nearby players with voice enabled |
 | Escape or P | Close a panel or pause |
 
 In a truck, W and S control the throttle, brake and reverse. Steer with A and D. Press V to switch between the cab and the chase camera. Look around with the mouse. The driver can switch on the headlights with F. If mouse capture is unavailable, drag to look and click to fire. Touch controls put a movement stick on the left and action buttons on the right. Drag the world to look. Graphics, field of view, camera motion, mouse sensitivity, audio and input options are in **Settings**.
@@ -67,6 +68,8 @@ In a truck, W and S control the throttle, brake and reverse. Steer with A and D.
 Run one server with `npm start` after building. Other players on a trusted LAN can open `http://<host-address>:3000` and choose **Multiplayer**. Use a separate device or browser profile for each person. Each browser stores a private reconnect token for its survivor. The host resolves movement, loot, combat, AI, vehicles and the radio event. Friendly fire is enabled.
 
 Pick an armband colour before joining so you can recognise friends at a distance. Anyone can wear any colour. Press **G** to wave or **Enter** to chat. Nearby reaches other players within 40 metres. Select the **Nearby** button to switch to **Radio** and reach the whole island. The game remembers your choice until you leave the server. Touchscreens have dedicated buttons for waving and chat. To help a bleeding survivor, face them at close range and press **E**. This uses a bandage from your own pack, or a medkit if you have no bandages.
+
+**Nearby voice** is optional and starts off each time you join. Enable it before joining or from the pause menu. Use HTTPS or localhost with a browser that supports microphones and Web Audio. Hold **Q** or the mic button to talk. Release to stop capture. The game server forwards live audio to other living, opted-in survivors within 40 metres and doesn't record it. Use a host you trust. Text chat also works over a plain LAN connection and without microphone permission.
 
 - The server binds to `0.0.0.0` by default. Set `HOST=127.0.0.1` for local-only play, or `PORT` to change ports. The status route is `/status` and the WebSocket endpoint is `/live`.
 - Set `HARDCORE=1` when starting a **new** server world for unarmed starts and harsher conditions. The multiplayer screen displays the current difficulty. Existing worlds keep the difficulty they were created with.
@@ -86,14 +89,15 @@ npm run check
 npm test
 npm run build
 npm run test:browser
+npm run test:voice
 npm run standalone
 npm run test:standalone
 ```
 
 [Two end-to-end runs](tests/journey.test.ts) test the world with normal movement, inventory, enemy AI and the simulation clock. One starts unarmed, catches fish and survives a full day. The other crosses the island on foot and completes the optional relay defence. These scripts know the map and aim accurately.
 
-The development server combines Vite with the same multiplayer simulation. The browser suites use Playwright. Install its Chromium with `npx playwright install chromium` or set `CHROMIUM_PATH` to an existing installation. They use isolated browser contexts and write captures to `.test-results/`. The standalone suite runs offline with the HTML supplied from memory. Set `TEST_FILE_URL=1` to test direct file navigation where supported.
+The development server combines Vite with the same multiplayer simulation. The browser suites use Playwright. Install its Chromium with `npx playwright install chromium` or set `CHROMIUM_PATH` to an existing installation. They use isolated browser contexts and write captures to `.test-results/`. The voice suite tests microphone handling with a synthetic signal. It never uses the device microphone. The standalone suite runs offline with the HTML supplied from memory. Set `TEST_FILE_URL=1` to test direct file navigation where supported.
 
 The 30 Hz TypeScript simulation in [src/sim](src/sim) runs in the browser in solo mode and in a [Node server](server/index.ts) online. The client predicts local movement and reconciles it with 15 Hz server snapshots. [src/render](src/render) builds the island, structures, wildlife, survivor rigs and weapons in Three.js. [src/ui](src/ui) contains the menus, map, backpack and instruments. The 1,536 m square world includes open sea, 11 named districts, 58 enterable buildings, 120 supply locations and six trucks.
 
-This is an original playable alpha with one island and a single shared world per server. The game has no public matchmaking or voice chat. See [credits and asset sources](CREDITS.md) and [third-party license notices](public/notices.txt).
+This is an original playable alpha with one island and a single shared world per server. There is no public matchmaking. See [credits and asset sources](CREDITS.md) and [third-party license notices](public/notices.txt).

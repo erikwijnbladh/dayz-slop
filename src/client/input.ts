@@ -44,7 +44,10 @@ export class Input {
       this.down.add(e.code)
       if (!e.repeat) this.press(e.code)
     })
-    document.addEventListener('keyup', (e) => this.down.delete(e.code))
+    document.addEventListener('keyup', (e) => {
+      this.down.delete(e.code)
+      if (e.code === 'KeyQ') this.onButton('silence')
+    })
     this.view.addEventListener('contextmenu', (e) => e.preventDefault())
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement === this.view) {
@@ -147,6 +150,9 @@ export class Input {
       case 'KeyR':
         this.onButton('reload')
         break
+      case 'KeyQ':
+        this.onButton('talk')
+        break
       case 'KeyG':
         this.onButton('wave')
         break
@@ -237,7 +243,7 @@ export class Input {
     root.innerHTML = `
       <div id="joystick"><b></b></div>
       <div class="top-touch">${pad('camera', 'Camera', 'Eye')}${pad('light', 'Flashlight', 'Flashlight')}${pad('map', 'Map', 'Map')}${pad('inventory', 'Inventory', 'Backpack')}${pad('pause', 'Pause', 'Pause')}</div>
-      <div class="social-touch">${pad('chat', 'Chat', 'MessageCircle')}${pad('wave', 'Wave', 'Hand')}</div>
+      <div class="social-touch">${pad('talk', 'Hold to talk', 'Mic')}${pad('chat', 'Chat', 'MessageCircle')}${pad('wave', 'Wave', 'Hand')}</div>
       <div class="move-touch">${pad('KeyC', 'Crouch', 'PersonStanding')}${pad('Space', 'Jump', 'ArrowUpRight')}</div>
       ${pad('aim', 'Aim', 'Crosshair', 'aim-hold')}${pad('fire', 'Attack', 'Target', 'fire-hold')}
       ${pad('interact', 'Interact', 'Hand', 'hand-tap')}${pad('reload', 'Reload', 'RefreshCw', 'reload-tap')}${pad('next', 'Cycle weapons', 'ChevronsRight', 'cycle-tap')}`
@@ -313,7 +319,9 @@ export class Input {
       }
       pad.onlostpointercapture = () => {
         if (cmd === 'fire') this.firing = false
+        if (cmd === 'talk') this.onButton('silence')
       }
+      if (cmd === 'talk') pad.onpointerup = pad.onpointercancel = () => this.onButton('silence')
     })
   }
 }

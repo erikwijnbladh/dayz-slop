@@ -5,6 +5,7 @@ import type { SavedWorld, View } from '../sim/state.ts'
 import { getSave, prefs } from '../client/preferences.ts'
 import { localDistrict } from '../sim/terrain.ts'
 import { standalone } from '../client/assets.ts'
+import { supportsVoice } from '../client/voice.ts'
 
 const nav = (id: string, label: string, glyph: Icon, primary = false) =>
   button(id, label, glyph, 'nav-item' + (primary ? ' primary' : ''), primary ? icon('ChevronRight') : '')
@@ -120,10 +121,11 @@ export function networkMenu() {
         )
         .join('')}</div>
     </fieldset>
+    ${supportsVoice() ? `<label class="voice-opt"><input type="checkbox" id="join-voice"><span>Nearby voice · ${CHAT_RANGE} m</span>${icon('Mic')}</label><p class="note">Listen and hold ${prefs.touch ? 'the mic button' : 'Q'} to talk. The server relays live audio.</p>` : '<p class="note">Voice requires microphone support on HTTPS or localhost. Text chat is available.</p>'}
     <p class="note">Progress stays on this server. Use the same browser to reconnect.</p>
     <div class="actions">${button('join', 'Join server', 'RadioTower', 'primary')}${button('back', 'Back')}</div>
   `,
-    'compact',
+    'compact shared-coast',
   )
   const stat = $('#server-stat')
   fetch('/status', { signal: AbortSignal.timeout(4900) })
@@ -159,12 +161,13 @@ export function newLife() {
     'compact',
   )
 }
-export function pauseMenu(online: boolean) {
+export function pauseMenu(online: boolean, voice = false) {
   frame(
     online ? 'In session' : 'Paused',
     'Pause',
     `
     ${online ? '<p class="note">The online world keeps running while the menu is open.</p>' : ''}
+    ${online && supportsVoice() ? `<label class="voice-opt"><input type="checkbox" id="session-voice" ${voice ? 'checked' : ''}><span>Nearby voice · Hold ${prefs.touch ? 'mic' : 'Q'}</span>${icon('Mic')}</label>` : ''}
     <div class="vertical">
     ${nav('resume', 'Resume', 'Play', true)}
     ${nav('guide', 'Field manual', 'BookOpen')}
@@ -283,7 +286,7 @@ export function guide() {
     <div class="guide-text">
       <h4>Noise and wounds</h4>
       <p>Listen for footsteps and engines. Crouch to slip past infected. Shots attract them, and running gives you away. Stop bleeding with a bandage, treat infection with antibiotics and keep fed, warm and hydrated to recover.</p>
-      ${standalone ? '' : '<h4>Other survivors</h4><p>Choose an armband colour before joining. Press G to wave, or Enter to chat. Nearby reaches anyone within ' + CHAT_RANGE + ' metres. Select Nearby to switch to the island-wide radio. Anyone can wear any colour. Friendly fire is on. Face a bleeding survivor and press E to give them a bandage or medkit.</p>'}
+      ${standalone ? '' : '<h4>Other survivors</h4><p>Choose an armband colour before joining. Press G to wave, or Enter to chat. Nearby reaches anyone within ' + CHAT_RANGE + ' metres. Select Nearby to switch to the island-wide radio. With nearby voice enabled, hold Q or the mic button to talk. Release to stop. Anyone can wear any colour. Friendly fire is on. Face a bleeding survivor and press E to give them a bandage or medkit.</p>'}
       <h4>Navigation</h4>
       <p>Press M to open the island map. Pick a spot and use My notes to save a landmark, or clear the pin and save your current position. Select a saved note to follow it on your compass. Notes stay private.</p>
       <h4>On the road</h4>

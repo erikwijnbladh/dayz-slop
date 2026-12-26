@@ -167,6 +167,7 @@ export class Hud {
     online: boolean,
     fps: number,
     freeLook: boolean,
+    voice: boolean,
   ) {
     const p = view.player,
       weather = climate(view.time),
@@ -211,7 +212,13 @@ export class Hud {
     this.set(
       'online',
       online && !prefs.touch
-        ? icon('Users') + ' ' + view.onlineCount + ' &nbsp; ' + key('Enter') + ' Chat'
+        ? icon('Users') +
+            ' ' +
+            view.onlineCount +
+            ' &nbsp; ' +
+            key('Enter') +
+            ' Chat' +
+            (voice ? ' &nbsp; ' + key('Q') + ' Talk' : '')
         : '',
     )
     $('#reticle').hidden =

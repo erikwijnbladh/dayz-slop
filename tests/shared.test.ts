@@ -10,6 +10,7 @@ import { Game } from '../src/sim/game.ts'
 import { World } from '../src/sim/world.ts'
 import { idle, MAX_PLAYERS } from '../src/sim/state.ts'
 import { PROTOCOL } from '../src/sim/protocol.ts'
+import { SPEAKER_BYTES, VOICE_BYTES } from '../src/sim/voice.ts'
 import type { ServerPacket, ClientPacket } from '../src/sim/protocol.ts'
 import { distance } from '../src/sim/math.ts'
 
@@ -83,8 +84,13 @@ test(
       sockets.push(sock)
       let latest: Frame | undefined, error: string | undefined
       const chat: string[] = []
+      const voice: Buffer[] = []
       const send = (packet: ClientPacket) => sock.send(JSON.stringify(packet))
-      sock.on('message', (raw) => {
+      sock.on('message', (raw, binary) => {
+        if (binary) {
+          if (Buffer.isBuffer(raw)) voice.push(raw)
+          return
+        }
         const packet: ServerPacket = JSON.parse(raw.toString())
         if (packet.kind === 'frame') {
           latest = packet
@@ -102,7 +108,7 @@ test(
         return latest
       }
       await frame()
-      return { sock, send, frame, chat }
+      return { sock, send, frame, chat, voice }
     }
     const driver = await connect('Mo', 'player-one')
     const rider = await connect('Alma', 'player-two')
@@ -132,6 +138,33 @@ test(
     rider.send({ kind: 'action', command: { type: 'chat', message: 'Heading north', nearby: false } })
     await peers[0].frame((f) => f.events.some((e) => e.kind === 'chat'))
     assert.deepEqual(peers[0].chat, ['Alma · Heading north'])
+    // A microphone frame has no self-chosen source or destination. Send
+    // fixed data only, before and after each party has opted in.
+    const samples = Buffer.alloc(VOICE_BYTES, 0x23)
+    async function flush() {
+      const elapsed = (await driver.frame()).view.time
+      await rider.frame((f) => f.view.time > elapsed + 0.2)
+    }
+    rider.send({ kind: 'voice', enabled: true })
+    peers[0].send({ kind: 'voice', enabled: true })
+    await flush()
+    driver.sock.send(samples)
+    await flush()
+    assert.equal(rider.voice.length, 0)
+    driver.send({ kind: 'voice', enabled: true })
+    driver.sock.send(samples.subarray(0, 20))
+    driver.sock.send(samples)
+    await flush()
+    assert.equal(rider.voice.length, 1)
+    assert.equal(rider.voice[0].subarray(0, SPEAKER_BYTES).toString().replace(/\0+$/, ''), 'one')
+    assert.deepEqual(rider.voice[0].subarray(SPEAKER_BYTES), samples)
+    assert.equal(driver.voice.length, 0)
+    assert.equal(peers[0].voice.length, 0)
+    rider.send({ kind: 'voice', enabled: false })
+    await flush()
+    driver.sock.send(samples)
+    await flush()
+    assert.equal(rider.voice.length, 1)
     driver.send({ kind: 'control', control: { ...idle(), forward: 1 }, seq: 2 })
     const moving = await rider.frame((f) => f.view.cars[0].speed > 3)
     assert.ok(distance(moving.view.player, moving.view.cars[0]) < 0.6)

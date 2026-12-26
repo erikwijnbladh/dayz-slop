@@ -16,6 +16,7 @@ import { MAX_PLAYERS, STEP_TIME, idle } from '../src/sim/state.ts'
 import type { SavedWorld } from '../src/sim/state.ts'
 import { parsePacket, PROTOCOL, receivesEvent } from '../src/sim/protocol.ts'
 import type { ServerPacket } from '../src/sim/protocol.ts'
+import { SPEAKER_BYTES, VOICE_BYTES, withinEarshot } from '../src/sim/voice.ts'
 
 const dev = process.argv.includes('--dev')
 const port = Number(process.env.PORT ?? 3000)
@@ -49,6 +50,8 @@ interface Peer {
   lastInput: number
   lastMessage: number
   rate: number
+  voice: boolean
+  voiceFrames: number
   alive: boolean
 }
 const peers = new Map<WebSocket, Peer>()
@@ -151,6 +154,32 @@ function reject(socket: WebSocket, text: string) {
   send(socket, { kind: 'error', text })
   socket.close(1008, text)
 }
+// Voice frames never enter the simulation, a save file or a text chat log.
+// Only relay to opted-in living survivors within physical earshot.
+function relayVoice(peer: Peer, samples: Buffer) {
+  if (!peer.voice || !peer.id || samples.length !== VOICE_BYTES || ++peer.voiceFrames > 35) return
+  const p = game.players.get(peer.id)
+  if (!p || p.hp <= 0) return
+  let message: Buffer | undefined
+  for (const [socket, other] of peers) {
+    if (
+      !other.voice ||
+      other === peer ||
+      !other.id ||
+      socket.readyState !== WebSocket.OPEN ||
+      socket.bufferedAmount > 64000
+    )
+      continue
+    const listener = game.players.get(other.id)
+    if (!listener || !withinEarshot(p, listener)) continue
+    if (!message) {
+      message = Buffer.alloc(SPEAKER_BYTES + VOICE_BYTES)
+      message.write(peer.id, 0, SPEAKER_BYTES, 'ascii')
+      samples.copy(message, SPEAKER_BYTES)
+    }
+    socket.send(message, { binary: true })
+  }
+}
 ws.on('connection', (socket) => {
   if (peers.size >= MAX_PLAYERS * 2) return reject(socket, 'Server full')
   const peer: Peer = {
@@ -159,13 +188,19 @@ ws.on('connection', (socket) => {
     lastInput: performance.now(),
     lastMessage: -1e4,
     rate: 0,
+    voice: false,
+    voiceFrames: 0,
     alive: true,
   }
   peers.set(socket, peer)
   socket.on('error', () => socket.terminate())
   socket.on('pong', () => (peer.alive = true))
   socket.on('message', (data, binary) => {
-    if (++peer.rate > 128 || binary) return reject(socket, 'Invalid traffic')
+    if (++peer.rate > 128) return reject(socket, 'Invalid traffic')
+    if (binary) {
+      if (Buffer.isBuffer(data)) relayVoice(peer, data)
+      return
+    }
     const packet = parsePacket(data.toString())
     if (!packet) return reject(socket, 'Unsupported data')
     if (!peer.id) {
@@ -181,7 +216,12 @@ ws.on('connection', (socket) => {
       }
       peer.id = id
       game.join(id, packet.name, packet.band)
-      send(socket, { kind: 'welcome', token, version: PROTOCOL })
+      peer.voice = packet.voice === true
+      send(socket, { kind: 'welcome', token, version: PROTOCOL, voice: true })
+      return
+    }
+    if (packet.kind === 'voice') {
+      peer.voice = packet.enabled
       return
     }
     if (packet.kind === 'control') {
@@ -240,6 +280,7 @@ setInterval(() => {
   const now = performance.now()
   for (const [socket, peer] of peers) {
     peer.rate = 0
+    peer.voiceFrames = 0
     if (!peer.id && now - peer.lastInput > 8000) socket.terminate()
   }
 }, 1000)
