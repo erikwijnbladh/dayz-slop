@@ -682,6 +682,9 @@ test('armbands, protective gear and gestures are public and inventory stays priv
   assert.equal(peer.hp, 0)
   assert.ok(!seen().waving)
   game.command(peer.id, { type: 'respawn' })
+  // Move the observer over to the reborn survivor's stretch of coast.
+  const next = game.view(peer.id).player
+  Object.assign(p, w.at(offset(next, next.yaw, 0, 2)))
   assert.equal(seen().band, 'Rust')
   assert.ok(!seen().vest && !seen().pack)
   const bad = parsePacket(JSON.stringify({ kind: 'join', name: 'Other', band: '__proto__' }))

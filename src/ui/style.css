@@ -2409,7 +2409,7 @@ kbd {
 #touch:not(.has-voice) [data-pad='talk'] {
   display: none;
 }
-.voice-opt {
+.game-opt {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2420,22 +2420,22 @@ kbd {
   text-transform: uppercase;
   letter-spacing: 0.042em;
 }
-.voice-opt input {
+.game-opt input {
   width: 19px;
   height: 19px;
   accent-color: var(--orange);
   margin: 0;
 }
-.voice-opt .icon {
+.game-opt .icon {
   margin-left: auto;
   height: 19px;
   width: 19px;
   color: var(--muted);
 }
-.voice-opt:has(:checked) .icon {
+.game-opt:has(:checked) .icon {
   color: var(--bright);
 }
-.shared-coast .voice-opt + .note {
+.shared-coast .game-opt + .note {
   margin-top: 0;
   letter-spacing: 0.025em;
 }
@@ -2443,7 +2443,7 @@ kbd {
   margin-top: 9px;
   letter-spacing: 0.025em;
 }
-.pause .voice-opt {
+.pause .game-opt {
   margin: 4px 14px;
 }
 #touch.has-voice:not([hidden]) ~ #voice-status {

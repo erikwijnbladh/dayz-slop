@@ -16,7 +16,7 @@ npm run build
 npm start
 ```
 
-Open [localhost on port 3000](http://localhost:3000). Choose **Play solo** to start a standard run or **Difficulty** for an unarmed start. After making a save, **New survivor** offers Standard and Hardcore and replaces your solo world. Hardcore starts you with one bandage, increases exposure and puts 178 infected on the island.
+Open [localhost on port 3000](http://localhost:3000). Choose **Play solo** to start a standard run or **Difficulty** for an unarmed start. After making a save, **New survivor** offers Standard and Hardcore and replaces your solo world. Hardcore starts you with one bandage, increases exposure and puts 178 infected on the island. Check **Random beach** before choosing a difficulty to wake up on one of eight stretches of shore.
 
 For a **single-file offline build**, run `npm run standalone` after `npm ci`. Open `portable/Greyhaven.html` in a browser that allows local HTML files. Audio, textures, fonts and the renderer are embedded. Saves depend on browser storage, so keep the file in the same folder and use the same browser profile. If local documents are blocked, run the server above.
 
@@ -26,7 +26,7 @@ Choose **Save & exit** from the pause menu. On the title screen, use the disk ic
 
 ## Your first five minutes
 
-1. Walk north to the travel bag by the red sedan. Search **both**. The sedan has five spare rounds, a camp axe, a bandage and water. Reload before you reach the first houses.
+1. If you start on a beach, search the bag by the boat for a knife, cloth and water. Look for an inland sign pointing towards a settlement. If you start on the road, walk north to the travel bag by the red sedan. Search **both**. The sedan has five spare rounds, a camp axe, a bandage and water. Reload before you reach the first houses.
 2. Crouch to stay quiet. A gunshot draws infected towards you. Listen for approaching footsteps, splashes and truck engines. Shut doors behind you to muffle the sound. Look for food at the market, medicine at the clinic and clean water at hand pumps. Keep empty bottles and press **E** at a pump to refill as many as you can carry.
 3. Watch health, blood, hydration, energy and warmth. Bandage bleeding, treat infection with antibiotics and dry off indoors. Carry a knife and cut two pieces of cloth into a bandage.
 4. Equip an axe and interact with a spruce to cut logs. Two logs and a matchbox make a campfire on open ground. Hunt deer and cook the venison. Three logs and one cloth build a 35 kg stash. Open it with E and select gear from your pack to store. The stash survives death, and other players can loot it.
@@ -77,7 +77,8 @@ Pick an armband colour before joining so you can recognise friends at a distance
 - The server autosaves to `.runtime/coast.json` every 15 seconds while occupied, on last disconnect and on graceful shutdown. Stop the process before backing up or restoring that file. Keep the directory private. `EPHEMERAL=1` runs a temporary world without loading or writing it.
 - A solo game autosaves to the browser every eight seconds and on exit. Solo play pauses in menus. The shared world continues while anyone is connected, even if they are looking at their map.
 - Ordinary supply containers refill 7 minutes and 10 seconds after the last item was taken, once no living survivor is within 45 metres. Stashes only contain what players leave inside.
-- Death leaves your gear at the scene for 20 minutes of world time. In deep water, the bag floats on the surface. Respawning keeps the current island. A full day takes 48 real minutes.
+- Death leaves your gear at the scene for 20 minutes of world time. In deep water, the bag floats on the surface. Respawning keeps the current island and your armband. You return on a beach, away from where you died. A full day takes 48 real minutes.
+- On a fresh server up to three friends can start near Brannvik in the first 45 seconds. Later arrivals spread out along the coast. The host favours beaches further from infected and other survivors. Returning players keep their saved location.
 
 ![The transmitter calls in a shared supply drop](docs/skarn.jpg)
 
@@ -98,6 +99,6 @@ npm run test:standalone
 
 The development server combines Vite with the same multiplayer simulation. The browser suites use Playwright. Install its Chromium with `npx playwright install chromium` or set `CHROMIUM_PATH` to an existing installation. They use isolated browser contexts and write captures to `.test-results/`. The voice suite tests microphone handling with a synthetic signal. It never uses the device microphone. The standalone suite runs offline with the HTML supplied from memory. Set `TEST_FILE_URL=1` to test direct file navigation where supported.
 
-The 30 Hz TypeScript simulation in [src/sim](src/sim) runs in the browser in solo mode and in a [Node server](server/index.ts) online. The client predicts local movement and reconciles it with 15 Hz server snapshots. [src/render](src/render) builds the island, structures, wildlife, survivor rigs and weapons in Three.js. [src/ui](src/ui) contains the menus, map, backpack and instruments. The 1,536 m square world includes open sea, 11 named districts, 58 enterable buildings, 120 supply locations and six trucks.
+The 30 Hz TypeScript simulation in [src/sim](src/sim) runs in the browser in solo mode and in a [Node server](server/index.ts) online. The client predicts local movement and reconciles it with 15 Hz server snapshots. [src/render](src/render) builds the island, structures, wildlife, survivor rigs and weapons in Three.js. [src/ui](src/ui) contains the menus, map, backpack and instruments. The 1,536 m square world includes open sea, 11 named districts, 58 enterable buildings, 128 supply locations and six trucks.
 
 This is an original playable alpha with one island and a single shared world per server. There is no public matchmaking. See [credits and asset sources](CREDITS.md) and [third-party license notices](public/notices.txt).

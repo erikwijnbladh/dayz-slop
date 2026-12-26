@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { SAVE_VERSION } from '../src/sim/state.ts'
 import { PROTOCOL } from '../src/sim/protocol.ts'
+import { nearbyLanding } from '../src/sim/coast.ts'
 import { Game } from '../src/sim/game.ts'
 import { World } from '../src/sim/world.ts'
 import { WebSocket } from 'ws'
@@ -384,12 +385,24 @@ try {
   await click('solo')
   await hud()
   await text('#weapon', 'Bare hands')
+  const beach = nearbyLanding((await save()).players[0])
+  assert.ok(beach)
+  await text('#location', beach.name)
+  await shot('return-to-coast')
+  await approach('Shore bag')
+  await hit('t')
+  await text('.loot-list', 'Nothing left')
+  await hit('e')
+  await hit('5')
+  await text('#weapon', 'Field knife')
   await pauseAndExit()
   const alive = await save()
+  assert.equal(alive.players[0].bag.knife, 1)
+  assert.equal(alive.players[0].bag.water, 1)
   assert.equal(alive.players[0].hp, 100)
   assert.ok(alive.hardcore)
   assert.ok(alive.caches.some((c) => c.model === 'corpse'))
-  console.log('Passed death, respawn and hardcore gear recovery')
+  console.log('Passed death, coastal respawn, finding a shore bag and equipping its knife')
 
   await click('online')
   await text('#server-stat', 'Hardcore')

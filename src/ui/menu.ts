@@ -4,6 +4,7 @@ import { armbands, CHAT_RANGE, climate, elapsed } from '../sim/state.ts'
 import type { SavedWorld, View } from '../sim/state.ts'
 import { getSave, prefs } from '../client/preferences.ts'
 import { localDistrict } from '../sim/terrain.ts'
+import { nearbyLanding } from '../sim/coast.ts'
 import { standalone } from '../client/assets.ts'
 import { supportsVoice } from '../client/voice.ts'
 
@@ -16,7 +17,7 @@ export function showHome() {
   const weather = climate(data?.time ?? 0)
   const resume =
     exists && p
-      ? `<div class="save-hint">${icon('MapPin')} ${localDistrict(p.x, p.z)?.name ?? 'Wilderness'} <em>·</em> ${elapsed(p.age)}</div>`
+      ? `<div class="save-hint">${icon('MapPin')} ${nearbyLanding(p)?.name ?? localDistrict(p.x, p.z)?.name ?? 'Wilderness'} <em>·</em> ${elapsed(p.age)}</div>`
       : ''
   $('#home').hidden = false
   $('#front').hidden = false
@@ -77,7 +78,7 @@ function describeSave(source: string, data?: SavedWorld) {
   const date = climate(data.time)
   return `<div class="session-box">
     <div class="eyebrow">${source} · ${data.hardcore ? 'Hardcore' : 'Standard'}</div>
-    <h3>${localDistrict(p.x, p.z)?.name ?? 'Wilderness'} · Day ${date.day}</h3>
+    <h3>${nearbyLanding(p)?.name ?? localDistrict(p.x, p.z)?.name ?? 'Wilderness'} · Day ${date.day}</h3>
     <p>${escapeText(p.name)} · ${p.hp > 0 ? Math.ceil(p.hp) + '% health' : 'Fallen'} · ${elapsed(p.age)}</p>
     </div>`
 }
@@ -121,7 +122,7 @@ export function networkMenu() {
         )
         .join('')}</div>
     </fieldset>
-    ${supportsVoice() ? `<label class="voice-opt"><input type="checkbox" id="join-voice"><span>Nearby voice · ${CHAT_RANGE} m</span>${icon('Mic')}</label><p class="note">Listen and hold ${prefs.touch ? 'the mic button' : 'Q'} to talk. The server relays live audio.</p>` : '<p class="note">Voice requires microphone support on HTTPS or localhost. Text chat is available.</p>'}
+    ${supportsVoice() ? `<label class="game-opt"><input type="checkbox" id="join-voice"><span>Nearby voice · ${CHAT_RANGE} m</span>${icon('Mic')}</label><p class="note">Listen and hold ${prefs.touch ? 'the mic button' : 'Q'} to talk. The server relays live audio.</p>` : '<p class="note">Voice requires microphone support on HTTPS or localhost. Text chat is available.</p>'}
     <p class="note">Progress stays on this server. Use the same browser to reconnect.</p>
     <div class="actions">${button('join', 'Join server', 'RadioTower', 'primary')}${button('back', 'Back')}</div>
   `,
@@ -147,7 +148,8 @@ export function newLife() {
     getSave() ? 'New survivor' : 'Difficulty',
     getSave() ? 'RefreshCw' : 'Skull',
     `
-    <p>${getSave() ? 'Starting again replaces your solo save, including any gear left on the coast.' : 'Choose your starting gear and the number of infected on the island.'}</p>
+    <p>${getSave() ? 'Starting again replaces your solo save, including any gear left on the coast.' : 'Start on the road to Brannvik or choose a random beach.'}</p>
+    <label class="game-opt"><input type="checkbox" id="shore-start"><span>Random beach</span>${icon('Compass')}</label>
     <div class="choice">
       ${button('restart', 'Standard', 'Crosshair', '', icon('ChevronRight'))}
       <p>Start with a hunting rifle, three rounds and basic supplies.</p>
@@ -167,7 +169,7 @@ export function pauseMenu(online: boolean, voice = false) {
     'Pause',
     `
     ${online ? '<p class="note">The online world keeps running while the menu is open.</p>' : ''}
-    ${online && supportsVoice() ? `<label class="voice-opt"><input type="checkbox" id="session-voice" ${voice ? 'checked' : ''}><span>Nearby voice · Hold ${prefs.touch ? 'mic' : 'Q'}</span>${icon('Mic')}</label>` : ''}
+    ${online && supportsVoice() ? `<label class="game-opt"><input type="checkbox" id="session-voice" ${voice ? 'checked' : ''}><span>Nearby voice · Hold ${prefs.touch ? 'mic' : 'Q'}</span>${icon('Mic')}</label>` : ''}
     <div class="vertical">
     ${nav('resume', 'Resume', 'Play', true)}
     ${nav('guide', 'Field manual', 'BookOpen')}
@@ -186,7 +188,7 @@ export function deathMenu(v: View) {
     'Skull',
     `<div class="death-stats">
       <h3>${escapeText(p.death)}</h3>
-      <p>Your gear remains where you fell. You can try to recover it with a new survivor.</p>
+      <p>Your gear stays where you fell for 20 minutes. Your next survivor starts on another stretch of coast.</p>
       <dl>
         <div><dt>Survived</dt><dd>${elapsed(p.age)}</dd></div>
         <div><dt>Infected killed</dt><dd>${p.kills}</dd></div>
@@ -274,7 +276,7 @@ export function guide() {
     `
     <div class="guide-lead">
       <h3>Survive the coast</h3>
-      <p>Search the bag and red sedan on the road into Brannvik. Loot the market on the left and clinic on the right. Drink at a water pump to refill your empty bottles.</p>
+      <p>On a beach, search the bag by the boat and follow the sign inland. On the road into Brannvik, search the bag and red sedan. Loot the market on the left and clinic on the right. Drink at a water pump to refill your empty bottles.</p>
     </div>
     <div class="control-grid">${controlGroups
       .map(

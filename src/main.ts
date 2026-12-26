@@ -21,6 +21,7 @@ import { Inventory } from './ui/inventory.ts'
 import { Hud } from './ui/hud.ts'
 import { FieldMap } from './ui/map.ts'
 import { deltaAngle, clamp } from './sim/math.ts'
+import { nearbyLanding } from './sim/coast.ts'
 import { findTarget } from './sim/interact.ts'
 import { slots } from './sim/items.ts'
 import type { Item } from './sim/items.ts'
@@ -151,8 +152,30 @@ function showPack(cache?: number) {
   overlay('inventory')
   pack.open(session.view, cache)
 }
+function arrivalHint() {
+  if (!session || !prefs.prompts || session.view.player.age >= 2 || session.view.player.hp <= 0) return
+  const p = session.view.player
+  const shore = nearbyLanding(p)
+  if (shore) {
+    toast(shore.name + ' · ' + shore.target.name + ' ahead · ' + shore.range + ' m', 'Compass')
+    toast(
+      prefs.touch
+        ? 'Use the hand button to search the bag by the boat'
+        : 'Search the bag by the boat with E',
+      'Backpack',
+    )
+  } else {
+    toast(
+      prefs.touch
+        ? 'Use the hand button to search the bag and sedan'
+        : 'Search the roadside bag and sedan with E',
+      'Backpack',
+    )
+  }
+}
 async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
   if (page === 'loading') return
+  const coast = (mode === 'hard' || mode === 'fresh') && !!$<HTMLInputElement>('#shore-start')?.checked
   const useVoice = mode === 'online' && !!$<HTMLInputElement>('#join-voice')?.checked
   closeModal()
   page = 'loading'
@@ -187,7 +210,16 @@ async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
       )
     }
     $('#touch').classList.toggle('multiplayer', mode === 'online')
-    loading(0.91, mode === 'online' ? 'Connecting to the coast' : 'Entering Brannvik')
+    loading(
+      0.91,
+      mode === 'online'
+        ? 'Connecting to the coast'
+        : mode === 'resume'
+          ? 'Returning to the island'
+          : coast
+            ? 'Approaching shore'
+            : 'Entering Brannvik',
+    )
     await nextPaint()
     if (mode === 'online') {
       nearbyChat = true
@@ -201,7 +233,7 @@ async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
       session = online
     } else {
       const data = mode === 'resume' ? getSave() : undefined
-      session = new Solo(currentWorld, mode === 'hard', data)
+      session = new Solo(currentWorld, mode === 'hard', data, coast)
     }
     $('#touch').classList.toggle('has-voice', !!session.voice?.active)
     chart = new FieldMap(currentWorld, session.navigation, save)
@@ -225,13 +257,7 @@ async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
     hud.show(true)
     resume()
     save()
-    if (p.age < 2 && prefs.prompts)
-      toast(
-        prefs.touch
-          ? 'Use the hand button to search the bag and sedan'
-          : 'Search the roadside bag and sedan with E',
-        'Backpack',
-      )
+    arrivalHint()
     requestAnimationFrame(loop)
   } catch (e) {
     console.error(e)
@@ -398,6 +424,7 @@ function loop(now: number) {
     hud.visible = true
     hud.show(true)
     resume()
+    arrivalHint()
   }
   if (p.car >= 0) {
     const yaw = v.cars[p.car].yaw
@@ -662,6 +689,7 @@ document.addEventListener('click', (e) => {
       if (session && !session.online) {
         input.align(session.view.player)
         resume()
+        arrivalHint()
       }
       break
     }

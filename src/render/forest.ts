@@ -368,6 +368,7 @@ export class Forest {
             hue = rng()
           if (
             y < 0.77 ||
+            (y < 3.6 && w.nearProp(x, z, 1.22)) ||
             onPier(x, z) ||
             roadDistance(x, z) < 3.45 + hue * 0.83 ||
             w.inside({ x, z }) ||

@@ -2,6 +2,7 @@ import { chromium } from 'playwright'
 import { existsSync, mkdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
+import { nearbyLanding } from '../src/sim/coast.ts'
 import { SAVE_VERSION } from '../src/sim/state.ts'
 const path = 'portable/Greyhaven.html'
 assert.ok(existsSync(path), 'Run npm run standalone to create the offline build.')
@@ -95,9 +96,13 @@ try {
   await hit('p')
   await click('exit')
   await click('new')
+  await page.locator('#shore-start').check()
   await click('hard')
   await wait('#weapon .gun-name')
-  assert.equal((await save()).players[0].gun, 'hands')
+  const newLife = (await save()).players[0]
+  assert.equal(newLife.gun, 'hands')
+  assert.deepEqual(newLife.bag, { bandage: 1 })
+  assert.ok(nearbyLanding(newLife))
   assert.deepEqual(errors, [])
   console.log(
     'Offline launch, graphics, save, backup, restore, reload, hardcore and file isolation passed',

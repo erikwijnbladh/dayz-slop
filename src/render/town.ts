@@ -5,6 +5,7 @@ import { building, carModel, container, doorModel, signage } from './structures.
 import { mast, relay } from '../sim/world.ts'
 import { Truck } from './truck.ts'
 import { Relief } from './relief.ts'
+import { coastline } from './landings.ts'
 import { harbour, fishingBoat } from './harbour.ts'
 import type { World } from '../sim/world.ts'
 import { dist2, mix, random } from '../sim/math.ts'
@@ -302,6 +303,7 @@ export class Town {
     }
     siteProps(m, w, add)
     harbour(m, w, add)
+    coastline(m, w, add)
     this.boat = fishingBoat(m)
     this.boat.traverse((o) => (o.castShadow = false))
     addDynamic(this.boat, this.boat.position, 251)

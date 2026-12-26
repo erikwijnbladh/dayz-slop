@@ -31,10 +31,10 @@ export class Solo implements Session {
   id = 'solo'
   events: Message[]
   navigation: Navigation
-  constructor(world: World, hard: boolean, save?: SoloSave) {
+  constructor(world: World, hard: boolean, save?: SoloSave, coast = false) {
     this.navigation = isNavigation(save?.navigation) ? save.navigation : { notes: [] }
     this.game = new Game(world, hard, save)
-    const player = this.game.join(this.id, prefs.name)
+    const player = this.game.join(this.id, prefs.name, undefined, coast)
     if (player.hp <= 0) this.game.command(this.id, { type: 'respawn' })
     this.view = this.game.view(this.id)
     this.events = this.game.events
@@ -152,7 +152,7 @@ export class Online implements Session {
           this.pending = this.pending.filter((h) => h.seq > msg.ack)
           const next = frame.player
           const was = this.view.player
-          if (next.hp > 0 && next.car === -1) {
+          if (next.hp > 0 && was.hp > 0 && next.car === -1) {
             for (const h of this.pending)
               movePlayer(this.world, next, h.control, h.dt, frame.open, frame.cars)
             if (distance(was, next) < 1.07 && was.hp > 0 && was.car < 0) {
@@ -178,9 +178,17 @@ export class Online implements Session {
   }
   step(control: Control, dt: number) {
     if (this.latest) {
+      const wasDead = this.view.player.hp <= 0
       this.view = this.latest
       this.latest = undefined
+      if (wasDead || this.view.player.hp <= 0) {
+        this.pending = []
+        return
+      }
     }
+    // Do not send the old life’s look direction from the death screen.
+    // The host chooses the heading for each new coastal landing.
+    if (this.view.player.hp <= 0) return
     this.clientTime += dt
     if (this.clientTime - this.lastSent >= 1 / 32) {
       this.lastSent = this.clientTime

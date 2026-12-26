@@ -8,6 +8,7 @@ import type { Interaction } from '../sim/interact.ts'
 import type { Point } from '../sim/math.ts'
 import { bearing, clamp, deltaAngle, distance, random, TAU } from '../sim/math.ts'
 import { localDistrict } from '../sim/terrain.ts'
+import { nearbyLanding } from '../sim/coast.ts'
 import { prefs } from '../client/preferences.ts'
 import { relay } from '../sim/world.ts'
 
@@ -187,7 +188,7 @@ export class Hud {
     $('#hud').classList.toggle('fishing', !!p.cast)
     $('#hud').classList.toggle('bite', !!p.cast && p.cast.bite <= view.time)
     this.transmission(view)
-    const where = localDistrict(p.x, p.z)
+    const where = nearbyLanding(p) ?? localDistrict(p.x, p.z)
     this.set(
       'location',
       `<div>${icon('MapPin')}${where?.name ?? (p.swimming ? 'Open sea' : 'Wilderness')}</div>

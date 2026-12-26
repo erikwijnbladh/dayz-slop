@@ -4,6 +4,7 @@ import type { Armband, SavedWorld } from '../sim/state.ts'
 import type { World } from '../sim/world.ts'
 import { guns, items, slots } from '../sim/items.ts'
 import type { Item } from '../sim/items.ts'
+import { addBeachBags } from '../sim/coast.ts'
 import { EXTENT } from '../sim/terrain.ts'
 import { PIN_LENGTH, PIN_LIMIT } from './navigation.ts'
 import type { Navigation } from './navigation.ts'
@@ -152,6 +153,7 @@ export function readBackup(source: string, w: World): (SavedWorld & { navigation
   const parsed = v.safeParse(schema, value, { abortEarly: true })
   if (!parsed.success) return null
   const data = parsed.output
+  addBeachBags(data, w)
   const [p] = data.players
   if (data.open.length !== w.doors.length || data.caches.length < w.crates.length) return null
   if (data.cars.some((c, i) => c.id !== i || (c.driver === p.id) !== (i === p.car))) return null

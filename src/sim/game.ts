@@ -2,6 +2,7 @@ import { traceAttack } from './aim.ts'
 import { clamp, dist2, distance, offset, random } from './math.ts'
 import type { Point, Vec } from './math.ts'
 import { World, relay, dropZone } from './world.ts'
+import { addBeachBags, chooseShore } from './coast.ts'
 import { spawn } from './terrain.ts'
 import {
   change,
@@ -81,6 +82,7 @@ export class Game {
     if (save) {
       if (save.version !== SAVE_VERSION || save.open.length !== world.doors.length)
         throw Error('This save needs a different game version.')
+      addBeachBags(save, world)
       this.time = save.time
       this.open = save.open
       this.caches = save.caches
@@ -141,12 +143,42 @@ export class Game {
       nextId: this.nextId,
     }
   }
-  join(id: string, name: string, band?: Armband) {
+  private arrive(id: string, name: string, band?: Armband, coast = false, previous?: Point) {
+    const active = Array.from(this.inputs.keys(), (key) => this.players.get(key)!)
+    // Friends who connect at the beginning can set off together. Later
+    // arrivals and respawns fan out instead of feeding a single spawn point.
+    if (
+      !coast &&
+      !previous &&
+      this.time < 45 &&
+      active.length < 3 &&
+      !this.mobs.some((m) => m.kind === 'infected' && m.hp > 0 && dist2(m, spawn) < 34 ** 2)
+    ) {
+      const start = active.length
+        ? this.world.freeSpot(spawn, this.rng, 9, this.open)
+        : this.world.at(spawn)
+      if (!blockedByTruck(this.cars, start, 0.5))
+        return freshSurvivor(id, name, start, this.hardcore, band)
+    }
+    const { position, yaw } = chooseShore(
+      this.world,
+      this.open,
+      this.cars,
+      this.mobs,
+      active,
+      this.caches,
+      this.rng,
+      previous,
+    )
+    const p = freshSurvivor(id, name, position, this.hardcore, band)
+    p.yaw = yaw
+    p.pitch = -0.14
+    return p
+  }
+  join(id: string, name: string, band?: Armband, coast = false) {
     let p = this.players.get(id)
     if (!p) {
-      const other = this.inputs.size
-      const start = other ? this.world.freeSpot(spawn, this.rng, 9, this.open) : this.world.at(spawn)
-      p = freshSurvivor(id, name, start, this.hardcore)
+      p = this.arrive(id, name, band, coast)
       this.players.set(id, p)
     }
     p.name = name
@@ -799,9 +831,9 @@ export class Game {
     }
     if (c.type === 'respawn') {
       if (p.hp > 0) return
-      const pos = this.world.freeSpot(spawn, this.rng, 16, this.open)
-      this.players.set(id, freshSurvivor(id, p.name, pos, this.hardcore, p.band))
-      this.inputs.set(id, idle())
+      const next = this.arrive(id, p.name, p.band, true, p)
+      this.players.set(id, next)
+      this.inputs.set(id, idle(next.yaw, next.pitch))
       return
     }
     if (p.hp <= 0) return

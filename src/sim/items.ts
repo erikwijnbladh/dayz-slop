@@ -274,6 +274,8 @@ export function contents(type: Loot, rng: () => number): Bag {
     if (rng() < n) add(key, count)
   }
   switch (type) {
+    case 'shore':
+      return { water: 1, knife: 1, cloth: 1 }
     case 'starter':
       return { rounds: 5, water: 1, bandage: 1, axe: 1 }
     case 'cell':

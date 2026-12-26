@@ -1,5 +1,6 @@
 import { clamp, dist2, Grid, noise, offset, random, rayBox, TAU } from './math.ts'
 import type { Box, Vec, Point } from './math.ts'
+import { landings } from './coast.ts'
 import { truckRay } from './vehicles.ts'
 import type { Car } from './state.ts'
 import { Terrain, places, roadDistance, ROAD_HALF } from './terrain.ts'
@@ -8,7 +9,7 @@ import { cargo, crane, cutter, onPier, deckHeight } from './harbour.ts'
 export type Impact = 'soil' | 'water' | 'wood' | 'metal' | 'stone'
 export type Contact = { surface?: Impact }
 export type Use = 'home' | 'medical' | 'store' | 'shed' | 'barracks' | 'lodge' | 'depot' | 'radio'
-export type Loot = Use | 'starter' | 'car' | 'cell' | 'coil' | 'rations' | 'arms'
+export type Loot = Use | 'starter' | 'car' | 'cell' | 'coil' | 'rations' | 'arms' | 'shore'
 export interface Building extends Vec {
   use: Use
   yaw: number
@@ -122,6 +123,24 @@ export class World {
     this.villages()
     this.infrastructure()
     this.woodland()
+    // Add beach props after planting so old worlds keep the same forest.
+    for (const site of landings) {
+      this.crate(site.bag, 'shore', site.yaw, 'bag', 'Shore bag')
+      const boat = this.at(site.boat)
+      this.props.add(boat, boat.x, boat.z)
+      for (const dz of [-1.32, 0, 1.32])
+        this.box(
+          offset(boat, site.yaw, 0, dz),
+          1.46,
+          1.46,
+          boat.y - 0.42,
+          boat.y + 0.74,
+          undefined,
+          'wood',
+        )
+      const sign = this.at(site.sign)
+      this.box(sign, 0.19, 0.19, sign.y - 0.25, sign.y + 1.93, undefined, 'wood')
+    }
     for (const c of cargo) {
       const base = this.ground(c.x, c.z)
       this.box(c, 7, 2.52, base - 0.5, base + c.stack * 2.7, undefined, 'metal')
