@@ -284,6 +284,8 @@ export function guide() {
       <h4>Noise and wounds</h4>
       <p>Listen for footsteps and engines. Crouch to slip past infected. Shots attract them, and running gives you away. Stop bleeding with a bandage, treat infection with antibiotics and keep fed, warm and hydrated to recover.</p>
       ${standalone ? '' : '<h4>Other survivors</h4><p>Choose an armband colour before joining. Press G to wave, or Enter to chat. Nearby reaches anyone within ' + CHAT_RANGE + ' metres. Select Nearby to switch to the island-wide radio. Anyone can wear any colour. Friendly fire is on. Face a bleeding survivor and press E to give them a bandage or medkit.</p>'}
+      <h4>Navigation</h4>
+      <p>Press M to open the island map. Pick a spot and use My notes to save a landmark, or clear the pin and save your current position. Select a saved note to follow it on your compass. Notes stay private.</p>
       <h4>On the road</h4>
       <p>Green utility trucks seat two. A second survivor can ride along when stopped. Press E near one, use W and S for throttle and braking, A and D to steer. V changes the cab view and F toggles the headlights. Slow down before exiting. Use a fuel can from your pack beside the truck.</p>
       <h4>Fieldcraft</h4>

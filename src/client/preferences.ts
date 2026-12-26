@@ -1,5 +1,6 @@
 import type { RenderConfig } from '../render/scene.ts'
 import type { SavedWorld, Armband } from '../sim/state.ts'
+import type { Navigation } from './navigation.ts'
 import { SAVE_VERSION } from '../sim/state.ts'
 export interface Prefs extends RenderConfig {
   sensitivity: number
@@ -53,8 +54,9 @@ export const prefs: Prefs = { ...defaults, ...read<Partial<Prefs>>(prefKey) }
 export function savePrefs() {
   write(prefKey, prefs)
 }
-export function getSave(): SavedWorld | undefined {
-  const data = read<SavedWorld>(saveKey)
+export type SoloSave = SavedWorld & { navigation?: Navigation }
+export function getSave(): SoloSave | undefined {
+  const data = read<SoloSave>(saveKey)
   if (
     data?.version === SAVE_VERSION &&
     data.players?.length === 1 &&

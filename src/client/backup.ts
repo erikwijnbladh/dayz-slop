@@ -5,6 +5,8 @@ import type { World } from '../sim/world.ts'
 import { guns, items, slots } from '../sim/items.ts'
 import type { Item } from '../sim/items.ts'
 import { EXTENT } from '../sim/terrain.ts'
+import { PIN_LENGTH, PIN_LIMIT } from './navigation.ts'
+import type { Navigation } from './navigation.ts'
 
 // Backups contain the single solo world, never the multiplayer reconnect
 // token or browser preferences. Check size before reading a selected file.
@@ -116,6 +118,20 @@ const schema = v.strictObject({
   nextId: whole(10000),
   open: v.pipe(v.array(flag), v.maxLength(1024)),
   players: v.strictTuple([survivor]),
+  navigation: v.optional(
+    v.strictObject({
+      waypoint: v.optional(v.strictObject(point)),
+      notes: v.pipe(
+        v.array(
+          v.strictObject({
+            ...point,
+            label: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(PIN_LENGTH)),
+          }),
+        ),
+        v.maxLength(PIN_LIMIT),
+      ),
+    }),
+  ),
   signal: v.strictObject({ cell: flag, coil: flag, online: flag, end: clock }),
   cars: v.pipe(v.array(truck), v.length(6)),
   caches: v.pipe(v.array(container), v.maxLength(5000)),
@@ -125,7 +141,7 @@ const schema = v.strictObject({
 
 // Rebuild from the schema so that a file cannot introduce extra game objects.
 // Check cross-references before letting a player replace their current save.
-export function readBackup(source: string, w: World): SavedWorld | null {
+export function readBackup(source: string, w: World): (SavedWorld & { navigation?: Navigation }) | null {
   if (source.length > MAX_BACKUP_BYTES) return null
   let value: unknown
   try {
@@ -135,7 +151,7 @@ export function readBackup(source: string, w: World): SavedWorld | null {
   }
   const parsed = v.safeParse(schema, value, { abortEarly: true })
   if (!parsed.success) return null
-  const data: SavedWorld = parsed.output
+  const data = parsed.output
   const [p] = data.players
   if (data.open.length !== w.doors.length || data.caches.length < w.crates.length) return null
   if (data.cars.some((c, i) => c.id !== i || (c.driver === p.id) !== (i === p.car))) return null

@@ -93,7 +93,12 @@ function resume() {
 }
 function save() {
   if (session && !session.save() && firstStorageWarning) {
-    toast('Browser storage unavailable. This solo run cannot be saved.', 'TriangleAlert')
+    toast(
+      session.online
+        ? 'Browser storage unavailable. Map notes cannot be saved.'
+        : 'Browser storage unavailable. This solo run cannot be saved.',
+      'TriangleAlert',
+    )
     firstStorageWarning = false
   }
   saveAt = performance.now() + 8000
@@ -179,7 +184,6 @@ async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
         ),
       )
     }
-    chart = new FieldMap(currentWorld)
     $('#touch').classList.toggle('multiplayer', mode === 'online')
     loading(0.91, mode === 'online' ? 'Connecting to the coast' : 'Entering Brannvik')
     await nextPaint()
@@ -192,6 +196,7 @@ async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
       const data = mode === 'resume' ? getSave() : undefined
       session = new Solo(currentWorld, mode === 'hard', data)
     }
+    chart = new FieldMap(currentWorld, session.navigation, save)
     const p = session.view.player
     input.align(p)
     hud.visible = true
@@ -664,7 +669,7 @@ document.addEventListener(
       e.key === 'Escape' ||
       (page === 'pause' && e.code === 'KeyP') ||
       (page === 'inventory' && ['Tab', 'KeyI', 'KeyE'].includes(e.code)) ||
-      (page === 'map' && e.code === 'KeyM')
+      (page === 'map' && e.code === 'KeyM' && !(e.target instanceof HTMLInputElement))
     ) {
       e.preventDefault()
       e.stopImmediatePropagation()

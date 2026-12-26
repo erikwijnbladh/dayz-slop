@@ -59,6 +59,8 @@ test('unreadable, incompatible, invalid or multiplayer worlds cannot replace a s
     { ...source, players: [{ ...player, bag: { rifle: 1, water: -2 } }] },
     { ...source, players: [{ ...player, loaded: { ...player.loaded, rifle: 300 } }] },
     { ...source, time: 'dawn' },
+    { ...source, navigation: { notes: [{ label: '', x: 3, z: 55 }] } },
+    { ...source, navigation: { notes: [], waypoint: { x: 9999, z: 200 } } },
     { ...source, open: [] },
     { ...source, caches: [...source.caches].reverse() },
     { ...source, cars: source.cars.slice(0, 4) },

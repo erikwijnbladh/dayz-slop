@@ -1,12 +1,15 @@
 import type { World } from '../sim/world.ts'
 import { Game } from '../sim/game.ts'
 import { STEP_TIME } from '../sim/state.ts'
-import type { Control, Command, View, Message, SavedWorld } from '../sim/state.ts'
+import type { Control, Command, View, Message } from '../sim/state.ts'
 import { PROTOCOL } from '../sim/protocol.ts'
 import type { ClientPacket, ServerPacket } from '../sim/protocol.ts'
 import { joinKey, prefs, read, saveKey, write } from './preferences.ts'
 import { distance, mix } from '../sim/math.ts'
 import { movePlayer } from '../sim/movement.ts'
+import type { SoloSave } from './preferences.ts'
+import type { Navigation } from './navigation.ts'
+import { isNavigation } from './navigation.ts'
 
 interface Session {
   online: boolean
@@ -24,7 +27,9 @@ export class Solo implements Session {
   acc = 0
   id = 'solo'
   events: Message[]
-  constructor(world: World, hard: boolean, save?: SavedWorld) {
+  navigation: Navigation
+  constructor(world: World, hard: boolean, save?: SoloSave) {
+    this.navigation = isNavigation(save?.navigation) ? save.navigation : { notes: [] }
     this.game = new Game(world, hard, save)
     const player = this.game.join(this.id, prefs.name)
     if (player.hp <= 0) this.game.command(this.id, { type: 'respawn' })
@@ -32,7 +37,7 @@ export class Solo implements Session {
     this.events = this.game.events
   }
   save() {
-    return write(saveKey, this.game.save())
+    return write(saveKey, { ...this.game.save(), navigation: this.navigation })
   }
   close() {
     this.save()
@@ -81,6 +86,8 @@ export class Online implements Session {
   disconnected = false
   pending: { seq: number; dt: number; control: Control }[] = []
   latest?: View
+  navigation: Navigation = { notes: [] }
+  private chartKey = ''
   constructor(world: World) {
     this.world = world
   }
@@ -119,6 +126,9 @@ export class Online implements Session {
         if (!this.view) {
           clearTimeout(timer)
           this.view = frame
+          this.chartKey = 'greyhaven.chart.' + frame.player.id
+          const saved = read(this.chartKey)
+          if (isNavigation(saved)) this.navigation = saved
           resolve()
         } else {
           this.pending = this.pending.filter((h) => h.seq > msg.ack)
@@ -169,7 +179,7 @@ export class Online implements Session {
     this.send({ kind: 'action', command })
   }
   save() {
-    return true
+    return !!this.chartKey && write(this.chartKey, this.navigation)
   }
   close() {
     this.disconnected = true

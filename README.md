@@ -36,6 +36,8 @@ Choose **Save & exit** from the pause menu. On the title screen, use the disk ic
 
 There are no rounds, shrinking play area or last survivor win condition. Fish from the shore or Havn Pier with a rod from a lodge, or craft one from a log and a piece of cloth. Stand still facing open water and press **E** to cast. Wait until the float dips and press **E** again to reel in. Grill the catch at a campfire. Hunters can use the same fire to cook venison.
 
+Press **M** and open **My notes** to label up to eight places. Choose a spot on the map, or clear the pin to mark your current location. Select a note to follow it on the compass. Solo notes and your active waypoint travel in your backup. In multiplayer, each survivor's notes stay in that browser and are never sent to other players.
+
 **The last relay** is an optional expedition for supplies. Find the battery in the port warehouse at Havn Pier and the coil in Fort Kald's east barracks. Install both at Skarn and interact again to broadcast. Keep at least one survivor on foot within 45 metres for 45 seconds. The transmission attracts infected. Watch the sky for a relief crate and follow the smoke once it lands. Anyone on the server can take the supplies.
 
 ![Havn Pier on the east coast](docs/havn.jpg)

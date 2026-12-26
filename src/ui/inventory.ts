@@ -99,6 +99,7 @@ export class Inventory {
       loot = c ? itemKeys(c.bag) : []
     const nearFire = v.fires.some((f) => distance(f, p) < 3.1)
     const stats = meters.map(([k]) => Math.ceil(p[k])).join('/')
+    const wet = Math.round(p.wet) + '% wet'
     const sig = JSON.stringify([
       p.bag,
       p.gun,
@@ -111,9 +112,10 @@ export class Inventory {
       p.bleed,
       p.sick,
       p.indoors,
-      Math.round(p.wet),
     ])
     if (this.signature === sig) {
+      const exposure = $('#exposure')
+      if (exposure && exposure.textContent !== wet) exposure.textContent = wet
       const status = $('#pack-stats')
       if (status && stats !== this.lastStats) {
         status.innerHTML = vitals(p)
@@ -184,7 +186,7 @@ export class Inventory {
         `
             : `<div class="pack-title"><h4>Fieldcraft</h4></div>
           <div class="recipes">${recipes.map(([name, req, id, ready]) => `<button class="item" data-action="${id}" ${ready ? '' : 'disabled'}>${icon('Wrench')}<span class="item-title">${name}<small>${req}</small></span>${icon('ChevronRight')}</button>`).join('')}</div>
-          <p class="note">${p.bleed ? 'Bleeding · Bandage your wounds.' : p.sick ? 'Infection · Use antibiotics.' : p.indoors ? 'Sheltered from the rain.' : 'Exposure · ' + Math.round(p.wet) + '% wet'}</p>
+          <p class="note">${p.bleed ? 'Bleeding · Bandage your wounds.' : p.sick ? 'Infection · Use antibiotics.' : p.indoors ? 'Sheltered from the rain.' : 'Exposure · <span id="exposure">' + wet + '</span>'}</p>
           ${button('guide', 'Field manual', 'BookOpen', 'small-action')}`
         }
         </div>
