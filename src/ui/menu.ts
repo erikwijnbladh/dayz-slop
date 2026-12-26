@@ -1,0 +1,255 @@
+import { $, button, escapeText, icon, key } from './icons.ts'
+import type { Icon } from './icons.ts'
+import { climate, elapsed } from '../sim/state.ts'
+import type { View } from '../sim/state.ts'
+import { getSave, prefs } from '../client/preferences.ts'
+import { localDistrict } from '../sim/terrain.ts'
+
+const nav = (id: string, label: string, glyph: Icon, primary = false) =>
+  button(id, label, glyph, 'nav-item' + (primary ? ' primary' : ''), primary ? icon('ChevronRight') : '')
+export function showHome() {
+  const data = getSave(),
+    exists = data && data.players[0].hp > 0
+  const p = data?.players[0]
+  const weather = climate(data?.time ?? 0)
+  const resume =
+    exists && p
+      ? `<div class="save-hint">${icon('MapPin')} ${localDistrict(p.x, p.z)?.name ?? 'Wilderness'} <em>·</em> ${elapsed(p.age)}</div>`
+      : ''
+  $('#home').hidden = false
+  $('#front').hidden = false
+  $('#load').hidden = true
+  $('#front').innerHTML = `
+    <div class="identity">
+      <div class="wordmark"><h1>GREYHAVEN</h1></div>
+      <div class="tagline"><i></i> OPEN WORLD SURVIVAL <i></i></div>
+    </div>
+    <nav id="main-nav" aria-label="Main menu">
+      ${nav('solo', exists ? 'Continue' : data ? 'Respawn' : 'Play solo', 'Play', true)}
+      ${resume}
+      ${nav('online', 'Multiplayer', 'Users')}
+      ${data ? nav('new', 'New survivor', 'Plus') : ''}
+      ${nav('guide', 'Field manual', 'BookOpen')}
+      ${nav('settings', 'Settings', 'Settings')}
+    </nav>
+    <div class="build"><b></b> <span>BUILD 0.1.0</span> <em>/</em> ALPHA</div>
+    <div class="telemetry"><div class="region">${icon('MapPin')} <b>Brannvik</b> <i></i> South coast</div>
+      <div class="weather">${icon(weather.rain > 0.12 ? 'CloudRain' : 'Cloud')} ${weather.air}°C <em>/</em> ${weather.clock} <em>/</em> Day ${weather.day.toString().padStart(2, '0')}</div>
+    </div>
+    <div id="utility"></div>`
+  utilities()
+}
+export function utilities() {
+  const u = $('#utility')
+  if (!u) return
+  u.innerHTML = `
+  <button class="icon-button" data-action="mute" title="${prefs.muted ? 'Unmute' : 'Mute'}" aria-label="${prefs.muted ? 'Unmute' : 'Mute'}">${icon(prefs.muted ? 'VolumeX' : 'Volume2')}</button>
+  <button class="icon-button" data-action="full" title="Toggle fullscreen" aria-label="Toggle fullscreen">${icon(document.fullscreenElement ? 'Minimize' : 'Maximize')}</button>`
+}
+export function loading(progress: number, line: string) {
+  $('#load').hidden = false
+  $('#front').hidden = true
+  $('#load').innerHTML = `<div class="load-region">
+    <div class="eyebrow">${icon('RadioTower')} GREYHAVEN</div>
+    <h2>${escapeText(line)}</h2>
+    <div class="meter"><div style="width:${Math.round(progress * 100)}%"></div></div>
+    <p>Gunshots carry across the valley. Keep a blade close.</p>
+    </div>`
+}
+export function frame(title: string, glyph: Icon, content: string, extra = '', close = true) {
+  const modal = $('#modal')
+  modal.hidden = false
+  modal.className = extra
+  modal.innerHTML = `<section class="panel" role="dialog" aria-modal="true" aria-label="${title}">
+      <header><span class="headline">${icon(glyph)} <h2>${title}</h2></span>
+       ${close ? `<button class="icon-button" aria-label="Close" data-action="back">${icon('X')}</button>` : ''}</header>
+      <div class="panel-body">${content}</div>
+    </section>`
+}
+export function networkMenu() {
+  frame(
+    'Multiplayer',
+    'Users',
+    `
+    <div class="session-box">
+      <div class="server-stat" id="server-stat"><i></i> Checking connection</div>
+      <h3>Greyhaven Coast</h3>
+      <p>Shared survival with friendly fire and permanent death. Other players on this server can help you or take your gear.</p>
+    </div>
+    <label class="text-field">Survivor name
+      <input id="callsign" maxlength="20" spellcheck="false" autocomplete="off" value="${escapeText(prefs.name)}" placeholder="Survivor">
+    </label>
+    <p class="note">Progress stays on this server. Use the same browser to reconnect.</p>
+    <div class="actions">${button('join', 'Join server', 'RadioTower', 'primary')}${button('back', 'Back')}</div>
+  `,
+    'compact',
+  )
+  const stat = $('#server-stat')
+  fetch('/status', { signal: AbortSignal.timeout(4900) })
+    .then((r) => r.json())
+    .then((data) => {
+      if (typeof data.limit !== 'number') throw Error()
+      stat.innerHTML =
+        '<i class="connected"></i> Online · ' +
+        Number(data.players) +
+        ' / ' +
+        Number(data.limit) +
+        ' players'
+    })
+    .catch(() => (stat.textContent = 'Server unreachable · Solo still available'))
+}
+export function newLife() {
+  frame(
+    'New survivor',
+    'RefreshCw',
+    `
+    <p>Starting again replaces your solo save, including any gear left on the coast.</p>
+    <div class="choice">
+      ${button('restart', 'Standard', 'Crosshair', '', icon('ChevronRight'))}
+      <p>Start with a hunting rifle, three rounds and basic supplies.</p>
+    </div>
+    <div class="choice">
+      ${button('hard', 'Hardcore', 'Skull', '', icon('ChevronRight'))}
+      <p>One bandage, no weapon. More infected and harsher conditions.</p>
+    </div>
+    <div class="actions">${button('back', 'Cancel', 'ArrowLeft')}</div>
+  `,
+    'compact',
+  )
+}
+export function pauseMenu(online: boolean) {
+  frame(
+    online ? 'In session' : 'Paused',
+    'Pause',
+    `
+    ${online ? '<p class="note">The online world keeps running while the menu is open.</p>' : ''}
+    <div class="vertical">
+    ${nav('resume', 'Resume', 'Play', true)}
+    ${nav('guide', 'Field manual', 'BookOpen')}
+    ${nav('settings', 'Settings', 'Settings')}
+    ${nav('full', 'Fullscreen', 'Maximize')}
+    ${nav('exit', online ? 'Disconnect' : 'Save & exit', 'LogOut')}
+    </div>
+  `,
+    'compact pause',
+  )
+}
+export function deathMenu(v: View) {
+  const p = v.player
+  frame(
+    'You died',
+    'Skull',
+    `<div class="death-stats">
+      <h3>${escapeText(p.death)}</h3>
+      <p>Your gear remains where you fell. You can try to recover it with a new survivor.</p>
+      <dl>
+        <div><dt>Survived</dt><dd>${elapsed(p.age)}</dd></div>
+        <div><dt>Infected killed</dt><dd>${p.kills}</dd></div>
+        <div><dt>Survivor kills</dt><dd>${p.pvp}</dd></div>
+        <div><dt>Distance on foot</dt><dd>${Math.round(p.walked)} m</dd></div>
+      </dl></div>
+      <div class="actions">${button('respawn', 'Respawn', 'RefreshCw', 'primary')}${button('exit', 'Main menu')}</div>
+    `,
+    'compact death',
+    false,
+  )
+}
+function slider(id: keyof typeof prefs, label: string, min: number, max: number, step: number) {
+  const value = Number(prefs[id])
+  return `<label class="setting-row"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" data-pref="${id}" value="${value}"><output>${display(id, value)}</output></label>`
+}
+export function display(id: string, value: number) {
+  if (id === 'fov') return value + '°'
+  if (id === 'sensitivity') return value.toFixed(2)
+  return Math.round(value * 100) + '%'
+}
+function toggle(id: keyof typeof prefs, label: string) {
+  return `<label class="setting-row toggle"><span>${label}</span><input type="checkbox" data-pref="${id}" ${prefs[id] ? 'checked' : ''}><i></i></label>`
+}
+export function settings() {
+  frame(
+    'Settings',
+    'Settings',
+    `
+    <div class="setting-group">
+      <h4>Display</h4>
+      <label class="setting-row">Graphics quality<select data-pref="quality">${['low', 'medium', 'high'].map((s) => `<option value="${s}" ${prefs.quality === s ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`).join('')}</select></label>
+      ${slider('fov', 'Field of view', 55, 96, 1)}
+      ${slider('motion', 'Camera motion', 0, 1, 0.05)}
+      ${toggle('reticle', 'Crosshair')}${toggle('showFps', 'Frame rate')}${toggle('prompts', 'Control hints')}
+      <h4>Controls</h4>
+      ${slider('sensitivity', 'Look sensitivity', 0.15, 3, 0.05)}
+      ${toggle('invert', 'Invert vertical look')}${toggle('third', 'Third-person view')}${toggle('touch', 'Touch controls')}
+      <h4>Audio</h4>
+      ${slider('volume', 'Master volume', 0, 1, 0.05)}${slider('ambience', 'Wind and rain', 0, 1, 0.05)}${toggle('muted', 'Mute all sounds')}
+    </div>
+    <div class="actions">${button('back', 'Done', 'Check', 'primary')}${button('reset', 'Reset defaults')}</div>`,
+    'settings',
+  )
+}
+const controlGroups = [
+  [
+    'Movement',
+    ['W A S D', 'Move'],
+    ['Shift', 'Sprint'],
+    ['Space', 'Jump'],
+    ['C / Z', 'Crouch / prone'],
+    ['V', 'Change view'],
+  ],
+  [
+    'Survival',
+    ['E', 'Interact or exit truck'],
+    ['Tab / I', 'Inventory'],
+    ['M', 'Map and radio log'],
+    ['F', 'Flashlight'],
+    ['B', 'Bandage'],
+  ],
+  [
+    'Combat',
+    ['Mouse 1', 'Fire or strike'],
+    ['Mouse 2', 'Aim down sights'],
+    ['R', 'Reload'],
+    ['1 – 5', 'Select weapon'],
+    ['6', 'Empty hands'],
+  ],
+  [
+    'Field',
+    ['Scroll', 'Cycle weapons'],
+    ['T', 'Take all while looting'],
+    ['Enter', 'Online chat'],
+    ['Esc / P', 'Pause or close'],
+    ['H', 'Hide HUD'],
+  ],
+] as const
+export function guide() {
+  frame(
+    'Field manual',
+    'BookOpen',
+    `
+    <div class="guide-lead">
+      <h3>Survive the coast</h3>
+      <p>Search the bag and red sedan on the road into Brannvik. Loot the market on the left and clinic on the right. Water pumps refill your hydration.</p>
+    </div>
+    <div class="control-grid">${controlGroups
+      .map(
+        ([title, ...rows]) => `
+      <section><h4>${title}</h4>
+      ${rows.map(([shortcut, action]) => `<div class="binding"><span>${action}</span>${key(shortcut)}</div>`).join('')}</section>`,
+      )
+      .join('')}</div>
+    <div class="guide-text">
+      <h4>Noise and wounds</h4>
+      <p>Crouch to slip past infected. Shots attract them, and running gives you away. Stop bleeding with a bandage, treat infection with antibiotics and keep fed, warm and hydrated to recover.</p>
+      <h4>On the road</h4>
+      <p>Green utility trucks can be driven. Press E near one, use W and S for throttle and braking, A and D to steer. Slow down before exiting. Use a fuel can from your pack beside the truck.</p>
+      <h4>Fieldcraft</h4>
+      <p>With an axe equipped, press E at a tree for logs. Combine two logs and matches outside for a fire. Cook raw venison nearby. A knife and two pieces of cloth make a bandage.</p>
+      <h4>The last relay</h4>
+      <p>Find the battery in the port warehouse and the tuning coil in the fort barracks. Install both at Skarn. Stay near the transmitter until your message goes through. The rest of the coast is yours to explore.</p>
+      <h4>Saving</h4>
+      <p>Solo play saves to this browser. Multiplayer saves on the host. Dying leaves your equipment where you fell. Fresh supplies return to unattended, empty containers over time.</p>
+    </div>
+    <div class="actions">${button('back', 'Back', 'ArrowLeft')}</div>`,
+    'manual',
+  )
+}

@@ -28,6 +28,7 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
     action: string,
     bias = 0,
     allow = 0.87,
+    arc = 1.32,
   ) {
     if (requested && key !== requested) return
     const d = distance(p, point)
@@ -35,8 +36,8 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
     const pos = w.at(point, h)
     if (Math.abs(pos.y - eye.y) > 3.6) return
     const angle = Math.abs(deltaAngle(p.yaw, bearing(p, pos)))
-    if (!requested && d > 1.25 && angle > (d < 2.35 ? 2.16 : 1.32)) return
-    const priority = d * 0.44 + Math.min(d, 2) * angle + bias
+    if (!requested && d > 1.25 && angle > (d < 2.35 ? 2.16 : arc)) return
+    const priority = d * 0.44 + Math.min(d, 2) * angle + bias + (action === 'Empty' ? 4 : 0)
     if (priority > score) return
     const length = Math.hypot(pos.y - eye.y, d)
     const ray = { x: (pos.x - eye.x) / length, y: (pos.y - eye.y) / length, z: (pos.z - eye.z) / length }
@@ -50,7 +51,7 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
       const point = offset(
         c,
         c.angle,
-        0,
+        clamp((p.x - c.x) * Math.cos(c.angle) + (p.z - c.z) * Math.sin(c.angle), -0.85, 0.85),
         -clamp((c.x - p.x) * Math.sin(c.angle) - (c.z - p.z) * Math.cos(c.angle), -1.6, 1.6),
       )
       test(
@@ -61,7 +62,8 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
         cache.label,
         itemKeys(cache.bag).length ? 'Search' : 'Empty',
         0,
-        1.67,
+        0.58,
+        1.86,
       )
     } else {
       const h = c?.model === 'locker' ? 1.42 : 0.59

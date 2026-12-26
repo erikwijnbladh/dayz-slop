@@ -210,3 +210,54 @@ test('inputs from a network client are validated and limited', () => {
     assert.ok(ctrl.control.pitch < 1.6)
   }
 })
+
+test('looking north along the centre line offers both the bag and sedan before passing them', () => {
+  const { game, p, input } = setup()
+  input.forward = 1
+  const prompts = new Set<string>()
+  for (let i = 0; i < 93; i++) {
+    game.tick()
+    const target = findTarget(w, game.view(p.id))
+    if (target?.action === 'Search') {
+      prompts.add(target.label)
+      game.command(p.id, { type: 'take', id: Number(target.key.split(':')[1]) })
+    }
+  }
+  assert.deepEqual([...prompts], ['Travel bag', 'Abandoned sedan'])
+  assert.equal(p.bag.axe, 1)
+  assert.equal(p.bag.rounds, 5)
+})
+test('a relay part from a partially looted cache can return after its carrier disconnects', () => {
+  const { game, p } = setup()
+  const c = game.caches.find((c) => c.bag.coil)!
+  const house = w.inside(c)!
+  Object.assign(p, w.at(offset(c, house.yaw, -1.1, 0)))
+  game.command(p.id, { type: 'take', id: c.id, item: 'coil' })
+  assert.equal(p.bag.coil, 1)
+  const loot = { ...c.bag }
+  assert.ok(c.bag.armor)
+  Object.assign(p, w.at({ x: 0, z: 535 }))
+  game.join('other', 'Hugo')
+  game.time = 430.99
+  game.tick()
+  assert.deepEqual(c.bag, loot)
+  game.leave(p.id)
+  game.time = 522.99
+  game.tick()
+  assert.deepEqual(c.bag, { ...loot, coil: 1 })
+})
+test('disconnected players do not obstruct doors and connected survivors do', () => {
+  const { game, p } = setup()
+  const q = game.join('two', 'Elias'),
+    door = w.doors[0]
+  Object.assign(p, w.at(offset(door, w.houses[0].yaw, 0, 1.52)))
+  Object.assign(q, w.at(door))
+  const interact = () => game.command(p.id, { type: 'interact', target: 'door:0' })
+  interact()
+  assert.ok(game.open[0])
+  interact()
+  assert.ok(game.open[0])
+  game.leave(q.id)
+  interact()
+  assert.equal(game.open[0], false)
+})

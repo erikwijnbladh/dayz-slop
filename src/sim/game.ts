@@ -3,7 +3,6 @@ import type { Point, Vec } from './math.ts'
 import { World, relay } from './world.ts'
 import { spawn } from './terrain.ts'
 import {
-  capacity,
   change,
   contents,
   fits,
@@ -388,6 +387,8 @@ export class Game {
       return
     }
     p.looted += n
+    const kind = c.model === 'static' ? this.world.crates[c.id].kind : null
+    if ((kind === 'cell' || kind === 'coil') && !c.bag[kind]) c.expires ||= this.time + 430
     if (!itemKeys(c.bag).length) {
       if (c.model === 'static') c.expires = this.time + 430
       else this.caches = this.caches.filter((cache) => cache.id !== c.id)
@@ -523,7 +524,9 @@ export class Game {
       const d = this.world.doors[id]
       if (
         this.open[id] &&
-        [...this.players.values(), ...this.mobs].some((v) => v.hp > 0 && distance(v, d) < 0.76)
+        [...Array.from(this.inputs.keys(), (key) => this.players.get(key)!), ...this.mobs].some(
+          (v) => v.hp > 0 && distance(v, d) < 0.76,
+        )
       ) {
         this.notice(p, 'Door blocked')
         return
@@ -543,7 +546,8 @@ export class Game {
     } else if (type === 'truck') {
       const c = this.cars[id]
       if (c.driver) return this.notice(p, 'Driver seat occupied')
-      if (c.fuel < 1) return this.use(p, 'fuel')
+      if (c.fuel < 1)
+        return p.bag.fuel ? this.use(p, 'fuel') : this.notice(p, 'Find a fuel can in a shed or depot')
       c.driver = p.id
       p.car = c.id
       p.jump = 0
@@ -761,6 +765,7 @@ export class Game {
         p.yaw = c.yaw
         p.moving = Math.abs(c.speed)
         if (impact > 11) this.damage(p, (impact - 10) * 2.5, 'Vehicle crash', p, false)
+        if (p.hp <= 0) continue
         if (p.moving > 4) {
           for (const m of this.mobs) if (m.hp > 0 && dist2(c, m) < 2.3 ** 2) this.woundMob(m, p, 125)
           if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2))
@@ -794,7 +799,7 @@ export class Game {
       if (m.hp <= 0 || players.some((p) => dist2(p, m) < 165 ** 2)) updateMob(m, brain, dt)
     }
     if (this.signal.end) {
-      if (!players.some((p) => distance(p, relay) < 45)) {
+      if (!players.some((p) => p.hp > 0 && distance(p, relay) < 45)) {
         this.signal.end = 0
         this.emit({ kind: 'radio', ...relay, text: 'Signal lost · Return to the transmitter' })
       } else if (this.signal.end <= this.time) {
@@ -809,7 +814,19 @@ export class Game {
         if (!c.expires || c.expires > this.time) return true
         if (c.model !== 'static') return false
         if (players.some((p) => dist2(p, c) < 45 ** 2)) return true
-        c.bag = contents(this.world.crates[c.id].kind, this.rng)
+        const kind = this.world.crates[c.id].kind
+        const part = kind === 'cell' || kind === 'coil' ? kind : null
+        // A missing component must remain obtainable after a player's death or disconnect,
+        // even if the original container still holds other items.
+        if (!itemKeys(c.bag).length) c.bag = contents(kind, this.rng)
+        if (part) {
+          if (this.signal[part] || players.some((p) => p.bag[part])) delete c.bag[part]
+          else c.bag[part] = 1
+          if (!this.signal[part] && !c.bag[part]) {
+            c.expires = this.time + 90
+            return true
+          }
+        }
         c.expires = 0
         return true
       })

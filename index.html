@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#101410" />
+    <meta
+      name="description"
+      content="Greyhaven. Explore a lost northern island, outlast the infected and bring the last radio relay back online. Play solo or share the coast."
+    />
+    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+    <link rel="preload" href="/art/greyhaven.png" as="image" />
+    <title>Greyhaven</title>
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="view" aria-label="Greyhaven game world" tabindex="-1"></canvas>
+      <div id="effects" hidden>
+        <canvas id="rain"></canvas>
+        <div id="vignette"></div>
+        <div id="injury"></div>
+        <div id="optic"><i></i></div>
+      </div>
+      <div id="hud" hidden></div>
+      <div id="touch" hidden></div>
+      <section id="home">
+        <div id="splash"></div>
+        <div id="front"></div>
+        <div id="load" hidden></div>
+      </section>
+      <div id="modal" hidden></div>
+      <div id="alerts" aria-live="polite"></div>
+      <div id="flash" hidden></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

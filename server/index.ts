@@ -35,6 +35,7 @@ const files: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.mp3': 'audio/mpeg',
   '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
   '.txt': 'text/plain; charset=utf-8',
   '.json': 'application/json',
 }
@@ -120,7 +121,10 @@ const vite = dev
   : null
 const ws = new WebSocketServer({ noServer: true, maxPayload: 1536, perMessageDeflate: false })
 server.on('upgrade', (req, socket, head) => {
-  if (req.url !== '/live') return
+  if (req.url !== '/live') {
+    if (!dev) socket.destroy()
+    return
+  }
   // Only serve the client on this origin. Some reverse proxies forward the original host.
   const allowed = [req.headers.host, req.headers['x-forwarded-host'], process.env.CODEX_PREVIEW_HOST]
   try {
@@ -253,4 +257,8 @@ for (const signal of ['SIGINT', 'SIGTERM'])
     persist()
     process.exit(0)
   })
-server.listen(port, host, () => console.log('Greyhaven listening on http://' + host + ':' + port))
+server.listen(port, host, () => {
+  const addr = server.address()
+  const bound = typeof addr === 'object' && addr ? addr.port : port
+  console.log('Greyhaven listening on http://' + host + ':' + bound)
+})

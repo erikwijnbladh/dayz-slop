@@ -248,7 +248,7 @@ export function climate(time: number) {
   return {
     day: Math.floor((7.1 + time / 120) / 24) + 1,
     hour,
-    clock: hhmm(hour) + ':' + hhmm((hour % 1) * 60),
+    clock: hhmm(hour) + ':' + hhmm(Math.floor(hour * 60 + 1e-8) % 60),
     light,
     air,
     rain,

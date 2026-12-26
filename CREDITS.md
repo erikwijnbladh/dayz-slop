@@ -36,3 +36,5 @@ The following source textures and sky panorama are from [Poly Haven](https://pol
 - ws, MIT license
 
 The coastline, settlements, game systems, characters and props are original. No game files from other games are required.
+
+The production build includes [third-party license notices](public/notices.txt).

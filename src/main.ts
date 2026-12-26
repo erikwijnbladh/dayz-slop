@@ -1,0 +1,559 @@
+import './ui/style.css'
+import { $, button, escapeText, toast } from './ui/icons.ts'
+import {
+  showHome,
+  frame,
+  networkMenu,
+  loading,
+  settings,
+  deathMenu,
+  guide,
+  pauseMenu,
+  utilities,
+  display,
+  newLife,
+} from './ui/menu.ts'
+import { defaults, getSave, prefs, savePrefs } from './client/preferences.ts'
+import { FieldAudio } from './client/audio.ts'
+import { Input } from './client/input.ts'
+import { Inventory } from './ui/inventory.ts'
+import { Hud } from './ui/hud.ts'
+import { FieldMap } from './ui/map.ts'
+import { findTarget } from './sim/interact.ts'
+import { slots } from './sim/items.ts'
+import type { Item } from './sim/items.ts'
+import type { Command } from './sim/state.ts'
+import type { ActiveSession } from './client/session.ts'
+import { World } from './sim/world.ts'
+import type { Renderer } from './render/scene.ts'
+
+type Page =
+  | 'menu'
+  | 'loading'
+  | 'game'
+  | 'pause'
+  | 'inventory'
+  | 'map'
+  | 'guide'
+  | 'settings'
+  | 'death'
+  | 'multiplayer'
+  | 'reset'
+  | 'error'
+  | 'chat'
+const sound = new FieldAudio()
+let page: Page = 'menu',
+  previous: Page = 'menu'
+let session: ActiveSession | undefined,
+  world: World | undefined,
+  engine: Renderer | undefined,
+  chart: FieldMap | undefined
+let lastFrame = performance.now(),
+  saveAt = 0,
+  frameCount = 0,
+  fps = 0,
+  lastFps = performance.now()
+let firstStorageWarning = true
+const pack = new Inventory()
+const hud = new Hud()
+const modal = $('#modal')
+const input = new Input(inGame)
+const active = () => page === 'game' || page === 'chat' || page === 'inventory' || page === 'map'
+const nextPaint = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+showHome()
+
+function closeModal() {
+  modal.hidden = true
+  modal.innerHTML = ''
+  $('#chat')?.remove()
+}
+function overlay(next: Page) {
+  if (page === 'game' || page === 'inventory' || page === 'map' || page === 'chat') input.suspend()
+  page = next
+  modal.className = ''
+  sound.refresh(session?.view, !active())
+}
+function resume() {
+  if (!session) return
+  closeModal()
+  page = 'game'
+  input.resume()
+  lastFrame = lastFps = performance.now()
+  frameCount = 0
+  sound.refresh(session.view)
+}
+function save() {
+  if (session && !session.save() && firstStorageWarning) {
+    toast('Browser storage unavailable. This solo run cannot be saved.', 'TriangleAlert')
+    firstStorageWarning = false
+  }
+  saveAt = performance.now() + 8000
+}
+function exit(reason?: string) {
+  if (session) {
+    save()
+    session.close()
+    session = undefined
+  }
+  input.suspend()
+  hud.show(false)
+  sound.refresh()
+  closeModal()
+  page = 'menu'
+  showHome()
+  if (reason) toast(reason, 'TriangleAlert')
+}
+function goBack() {
+  if (page === 'settings' || page === 'guide') {
+    if (previous === 'pause') {
+      showPause()
+      return
+    }
+    if (previous === 'inventory' && session) {
+      showPack(pack.container ?? undefined)
+      return
+    }
+  }
+  if (page === 'death' || page === 'loading') return
+  if (session) {
+    resume()
+    return
+  }
+  closeModal()
+  page = 'menu'
+  showHome()
+}
+function showPause() {
+  if (!session) return
+  overlay('pause')
+  save()
+  pauseMenu(session.online)
+}
+function showPack(cache?: number) {
+  if (!session) return
+  lastInspect = undefined
+  overlay('inventory')
+  pack.open(session.view, cache)
+}
+async function launch(mode: 'resume' | 'fresh' | 'hard' | 'online') {
+  if (page === 'loading') return
+  closeModal()
+  page = 'loading'
+  loading(0.015, 'Finding the coast')
+  sound.begin()
+  await nextPaint()
+  try {
+    const [{ Online, Solo }, { Renderer }] = await Promise.all([
+      import('./client/session.ts'),
+      import('./render/scene.ts'),
+    ])
+    if (!world) {
+      loading(0.05, 'Surveying the island')
+      await nextPaint()
+      world = new World()
+    }
+    const currentWorld = world
+    if (!engine?.ready) {
+      const canvas = $<HTMLCanvasElement>('#view')
+      engine = new Renderer(canvas, currentWorld, prefs)
+      await Promise.all([
+        document.fonts.load('700 90px "Barlow Condensed"'),
+        document.fonts.load('500 30px "IBM Plex Mono"'),
+      ])
+      await engine.prepare((v) =>
+        loading(
+          0.05 + 0.83 * v,
+          v < 0.5 ? 'Packing supplies' : v < 0.72 ? 'Mapping the coast' : 'Entering the forest',
+        ),
+      )
+    }
+    chart = new FieldMap(currentWorld)
+    loading(0.91, mode === 'online' ? 'Connecting to the coast' : 'Entering Brannvik')
+    await nextPaint()
+    if (mode === 'online') {
+      const online = new Online(currentWorld)
+      await online.connect((reason) => exit(reason))
+      session = online
+    } else {
+      const data = mode === 'resume' ? getSave() : undefined
+      session = new Solo(currentWorld, mode === 'hard', data)
+    }
+    const p = session.view.player
+    input.align(p)
+    hud.visible = true
+    engine.aim = 0
+    engine.height = 1.64
+    engine.render(session.view, input.yaw, input.pitch, 0.033)
+    loading(1, 'Signal acquired')
+    await nextPaint()
+    if (!session) return
+    $('#home').hidden = true
+    lastFrame = lastFps = performance.now()
+    frameCount = 0
+    hud.show(true)
+    resume()
+    save()
+    if (p.age < 2 && prefs.prompts)
+      toast(
+        prefs.touch
+          ? 'Use the hand button to search the bag and sedan'
+          : 'Search the roadside bag and sedan with E',
+        'Backpack',
+      )
+    requestAnimationFrame(loop)
+  } catch (e) {
+    console.error(e)
+    session?.close()
+    session = undefined
+    showHome()
+    page = 'error'
+    const msg = e instanceof Error ? e.message : 'Unable to start the game'
+    frame(
+      'Unable to start',
+      'TriangleAlert',
+      `<p>${escapeText(msg)}</p><p>Use a current browser with WebGL 2 and hardware acceleration enabled.</p><div class="actions">${button('back', 'Back', 'ArrowLeft')}</div>`,
+      'compact',
+    )
+  }
+}
+function handleEvents() {
+  if (!session || !engine) return
+  for (const e of session.events.splice(0)) {
+    if (e.target && e.target !== session.view.player.id) continue
+    sound.event(e, session.view)
+    hud.message(e, session.view)
+    engine.event(e, session.view)
+    if (
+      e.text &&
+      e.kind !== 'chat' &&
+      !(e.kind === 'notice' && !e.target && session.view.player.hp <= 0)
+    ) {
+      toast(
+        e.text,
+        e.kind === 'pickup'
+          ? 'Backpack'
+          : e.kind === 'heal'
+            ? 'Bandage'
+            : e.kind === 'radio'
+              ? 'RadioTower'
+              : 'Radio',
+      )
+    }
+  }
+}
+function issue(c: Command) {
+  if (!session) return
+  session.action(c, input.state())
+  handleEvents()
+  if (page === 'inventory' && !session.online) pack.render(session.view)
+}
+function inGame(action: string) {
+  if (!session || page !== 'game' || !world) return
+  const v = session.view,
+    p = v.player
+  switch (action) {
+    case 'pause':
+      showPause()
+      break
+    case 'inventory':
+      showPack()
+      break
+    case 'map':
+      overlay('map')
+      chart!.open(v)
+      break
+    case 'hud':
+      hud.visible = !hud.visible
+      hud.show(true)
+      break
+    case 'camera':
+      prefs.third = !prefs.third
+      savePrefs()
+      break
+    case 'interact': {
+      const target = findTarget(world, v)
+      if (!target) {
+        toast('Move closer to interact', 'Hand')
+        return
+      }
+      if (target.key.startsWith('cache:')) showPack(Number(target.key.slice(6)))
+      else issue({ type: 'interact', target: target.key })
+      break
+    }
+    case 'fire':
+    case 'jump':
+    case 'light':
+    case 'bandage':
+    case 'reload':
+      issue({ type: action })
+      break
+    case 'next':
+    case 'prev': {
+      const available = slots.filter((k) => k === 'hands' || p.bag[k])
+      const i = available.indexOf(p.gun)
+      issue({
+        type: 'equip',
+        weapon: available[(i + (action === 'next' ? 1 : -1) + available.length) % available.length],
+      })
+      break
+    }
+    case 'chat': {
+      if (!session.online) return
+      overlay('chat')
+      const chat = document.createElement('form')
+      chat.id = 'chat'
+      chat.innerHTML =
+        '<input aria-label="Server chat" placeholder="Message all survivors…" maxlength="120" autocomplete="off">'
+      $('#game').append(chat)
+      const text = $<HTMLInputElement>('#chat input')
+      text.focus()
+      chat.onsubmit = (e) => {
+        e.preventDefault()
+        if (text.value.trim()) issue({ type: 'chat', message: text.value })
+        resume()
+      }
+      break
+    }
+    default:
+      if (action.startsWith('Digit')) {
+        const weapon = slots[Number(action.slice(-1)) - 1]
+        if (weapon === 'hands' || p.bag[weapon]) issue({ type: 'equip', weapon })
+        else toast('Nothing in slot ' + action.slice(-1), 'Backpack')
+      }
+  }
+}
+function loop(now: number) {
+  if (!session || !engine || !world || !chart) return
+  const dt = Math.max(0.001, Math.min(0.2, (now - lastFrame) / 1000))
+  lastFrame = now
+  const run = page === 'game' || session.online
+  const prev = session.view.player
+  if (run) session.step(input.state(), dt)
+  const v = session.view,
+    p = v.player
+  if (prev.hp <= 0 && p.hp > 0 && page === 'death') {
+    input.align(p)
+    hud.visible = true
+    hud.show(true)
+    resume()
+  }
+  if (p.car >= 0) {
+    input.yaw = v.cars[p.car].yaw
+    input.pitch = -0.12
+  }
+  input.sensitivityScale = p.bag.scope && p.gun === 'rifle' && input.aiming ? 0.36 : 1
+  if (p.hp <= 0 && page !== 'death') {
+    closeModal()
+    overlay('death')
+    hud.show(false)
+    deathMenu(v)
+    save()
+    engine.render(v, input.yaw, input.pitch, 0.03)
+  }
+  handleEvents()
+  if (run && page !== 'death') {
+    engine.render(v, input.yaw, input.pitch, dt)
+    frameCount++
+    if (now - lastFps >= 680) {
+      fps = Math.round((frameCount * 1000) / (now - lastFps))
+      frameCount = 0
+      lastFps = now
+      sound.refresh(v, page !== 'game')
+    }
+    const target = findTarget(world, v)
+    hud.update(v, target, input.yaw, chart.waypoint, session.online, fps, input.unlocked)
+    sound.step(v)
+    if (page === 'inventory') pack.render(v)
+    else if (page === 'map') chart.draw(v)
+  }
+  if (now > saveAt) save()
+  requestAnimationFrame(loop)
+}
+let lastInspect: { item: Item; source: string; at: number } | undefined
+function packAction(name: string, target: HTMLElement) {
+  if (!session) return
+  const item = pack.selected
+  if (name === 'inspect') {
+    const next = target.dataset.key as Item
+    const source = target.dataset.source === 'cache' ? 'cache' : 'pack'
+    const at = performance.now()
+    const double =
+      lastInspect &&
+      lastInspect.item === next &&
+      lastInspect.source === source &&
+      at - lastInspect.at < 440
+    lastInspect = double ? undefined : { item: next, source, at }
+    pack.source = source
+    pack.selected = next
+    if (double) packAction(source === 'cache' ? 'take' : 'use', target)
+    else pack.render(session.view)
+  } else if (name === 'make-fire') issue({ type: 'startFire' })
+  else if (name === 'make-cloth') issue({ type: 'use', item: 'cloth' })
+  else if (name === 'make-meat') issue({ type: 'use', item: 'raw' })
+  else if (item) {
+    if (name === 'use') issue({ type: 'use', item })
+    else if (name === 'drop' || name === 'drop-all')
+      issue({ type: 'drop', item, all: name === 'drop-all' })
+    else if (
+      pack.container !== null &&
+      (name === 'take' || name === 'take-all' || name === 'take-one')
+    ) {
+      issue({
+        type: 'take',
+        id: pack.container,
+        item: name === 'take-all' ? undefined : item,
+        one: name === 'take-one',
+      })
+    }
+  }
+}
+async function full() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else if (document.documentElement.requestFullscreen)
+      await document.documentElement.requestFullscreen()
+    else toast('Fullscreen unavailable in this browser')
+  } catch {
+    toast('Fullscreen is blocked by this browser', 'TriangleAlert')
+  }
+}
+document.addEventListener('fullscreenchange', utilities)
+document.addEventListener('click', (e) => {
+  if (!(e.target instanceof Element)) return
+  if (e.target === modal && page !== 'death') {
+    goBack()
+    return
+  }
+  const target = e.target.closest<HTMLElement>('button[data-action]')
+  if (!target || target.hasAttribute('disabled')) return
+  const action = target.dataset.action!
+  sound.begin()
+  sound.click(0.13, 0.74)
+  switch (action) {
+    case 'back':
+      goBack()
+      break
+    case 'solo':
+      void launch(getSave() ? 'resume' : 'fresh')
+      break
+    case 'restart':
+    case 'hard':
+      void launch(action === 'hard' ? 'hard' : 'fresh')
+      break
+    case 'new':
+      page = 'reset'
+      newLife()
+      break
+    case 'online':
+      page = 'multiplayer'
+      networkMenu()
+      break
+    case 'join': {
+      const name = $<HTMLInputElement>('#callsign')
+        .value.trim()
+        .replace(/[^\p{L}\p{N} _.-]/gu, '')
+      prefs.name = name.slice(0, 20) || 'Survivor'
+      savePrefs()
+      void launch('online')
+      break
+    }
+    case 'mute':
+      prefs.muted = !prefs.muted
+      savePrefs()
+      sound.refresh(session?.view)
+      utilities()
+      break
+    case 'full':
+      void full()
+      break
+    case 'settings':
+      previous = page
+      overlay('settings')
+      settings()
+      break
+    case 'reset':
+      Object.assign(prefs, defaults, { name: prefs.name, touch: prefs.touch })
+      savePrefs()
+      sound.refresh(session?.view)
+      utilities()
+      settings()
+      break
+    case 'guide':
+      previous = page
+      overlay('guide')
+      guide()
+      break
+    case 'exit':
+      exit()
+      break
+    case 'resume':
+      resume()
+      break
+    case 'respawn': {
+      issue({ type: 'respawn' })
+      hud.visible = true
+      hud.show(true)
+      if (session && !session.online) {
+        input.align(session.view.player)
+        resume()
+      }
+      break
+    }
+    default:
+      if (page === 'inventory') packAction(action, target)
+      else if (page === 'map' && session) chart?.select(session.view, action)
+  }
+})
+document.addEventListener('input', (e) => {
+  const el = e.target as HTMLInputElement | HTMLSelectElement
+  const prop = el.dataset.pref
+  if (!prop || !Object.hasOwn(defaults, prop)) return
+  let value: unknown = el.value
+  if (el instanceof HTMLInputElement) {
+    if (el.type === 'checkbox') value = el.checked
+    if (el.type === 'range') {
+      value = Number(el.value)
+      el.nextElementSibling!.textContent = display(prop, Number(value))
+    }
+  }
+  Object.assign(prefs, { [prop]: value })
+  savePrefs()
+  sound.refresh(session?.view, !!session)
+  utilities()
+})
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.repeat || page === 'game' || page === 'loading' || page === 'menu') return
+    if (
+      e.key === 'Escape' ||
+      (page === 'pause' && e.code === 'KeyP') ||
+      (page === 'inventory' && ['Tab', 'KeyI', 'KeyE'].includes(e.code)) ||
+      (page === 'map' && e.code === 'KeyM')
+    ) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      goBack()
+    } else if (page === 'inventory' && e.code === 'KeyT') packAction('take-all', modal)
+    else if (page === 'inventory' && e.code === 'KeyB') issue({ type: 'bandage' })
+    else if (page === 'multiplayer' && e.key === 'Enter' && document.activeElement?.id === 'callsign')
+      $('[data-action="join"]').click()
+  },
+  true,
+)
+window.addEventListener('blur', () => {
+  if (page === 'game') {
+    input.clear()
+    showPause()
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && session) {
+    save()
+    if (page === 'game') showPause()
+  }
+})
+window.addEventListener('pagehide', () => {
+  if (session) save()
+})
