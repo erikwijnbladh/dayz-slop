@@ -3,6 +3,7 @@ import type { Point, Vec } from './math.ts'
 import { clamp, dir, distance, mix, offset } from './math.ts'
 import type { World } from './world.ts'
 import { EXTENT, roadDistance } from './terrain.ts'
+import { onPier } from './harbour.ts'
 import { eyes } from './state.ts'
 
 export function move(
@@ -25,6 +26,7 @@ export function move(
       z = clamp(p.z + dz / steps, -limit, limit)
     const allowed = (a: number, b: number) => {
       const h = world.ground(a, b)
+      if (onPier(a, b) && h > p.y + 0.53) return false
       return (allowWater || h > 0.05) && !world.blocked(a, b, Math.max(h, -1.23) + lift, r, height, open)
     }
     if (dx && allowed(x, p.z)) p.x = x
@@ -110,7 +112,7 @@ export function drive(world: World, car: Car, input: Control, dt: number, open: 
     z = car.z + v.z * ahead
   const y = world.ground(x, z)
   let impact = 0
-  if (y < 0.3 || world.blocked(x, z, y, 0.99, 1.8, open)) {
+  if (y < 0.3 || Math.abs(y - car.y) > 1.5 || world.blocked(x, z, y, 0.99, 1.8, open)) {
     impact = Math.abs(car.speed)
     car.speed = 0
   } else {

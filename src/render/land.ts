@@ -154,7 +154,7 @@ function patch(w: World, x: number, z: number, count: number, step: number) {
     for (let i = 0; i <= count; i++) {
       const u = x + i * step,
         v = z + j * step,
-        y = w.ground(u, v)
+        y = w.terrain.at(u, v)
       const n = noise(u * 0.037, v * 0.037) * 0.28 + noise(u * 0.17, v * 0.17) * 0.09
       xyz.push(u, y, v)
       colors.push(0.79 + n, 0.75 + n, 0.74 + n)
@@ -184,6 +184,39 @@ function patch(w: World, x: number, z: number, count: number, step: number) {
   geo.setIndex(index)
   geo.computeVertexNormals()
   return geo
+}
+// A looping field of wave slopes. Two moving samples break up the repeating
+// pattern, while mip filtering keeps distant ripples from shimmering.
+function swellTexture() {
+  const size = 256
+  const pixels = new Uint8Array(size * size * 4)
+  const rng = random(842)
+  const slopes = new Float32Array(size * size * 2)
+  for (let n = 0; n < 42; n++) {
+    const angle = (rng() - 0.5) * Math.PI * 1.6
+    const bands = 1.5 + Math.pow(rng(), 2) * 39
+    const u = Math.round(Math.cos(angle) * bands),
+      v = Math.round(Math.sin(angle) * bands)
+    const phase = rng() * Math.PI * 2
+    const k = 0.12 / (1 + bands * 0.024)
+    for (let i = 0; i < size * size; i++) {
+      const s = Math.cos(((u * (i % size) + v * Math.floor(i / size)) * 2 * Math.PI) / size + phase) * k
+      slopes[i * 2] += (s * u) / bands
+      slopes[i * 2 + 1] += (s * v) / bands
+    }
+  }
+  for (let i = 0; i < size * size; i++) {
+    pixels[4 * i] = Math.round(127.5 + 127 * Math.tanh(slopes[2 * i]))
+    pixels[4 * i + 1] = Math.round(127.5 + 127 * Math.tanh(slopes[2 * i + 1]))
+    pixels[4 * i + 3] = 255
+  }
+  const map = new T.DataTexture(pixels, size, size)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.generateMipmaps = true
+  map.minFilter = T.LinearMipmapLinearFilter
+  map.magFilter = T.LinearFilter
+  map.needsUpdate = true
+  return map
 }
 export class Coast {
   tiles: Tile[] = []
@@ -237,6 +270,7 @@ export class Coast {
     scene.add(this.sky)
     const water = new T.ShaderMaterial({
       uniforms: {
+        swell: { value: swellTexture() },
         time: { value: 0 },
         fogColor: { value: new T.Color() },
         density: { value: 0 },
@@ -248,17 +282,24 @@ export class Coast {
       `,
       fragmentShader: `
         varying vec3 pos;
+        uniform sampler2D swell;
         uniform float time;uniform vec3 fogColor;uniform float density;uniform float light;
         void main(){
           float t=time;
           float d=distance(pos,cameraPosition);
           vec3 ray=normalize(cameraPosition-pos);
-          float detail=1.-smoothstep(20.,175.,d);
-          float waves=sin(pos.z*2.7+sin(pos.x*1.8+t*1.6)+t*1.7)+sin(pos.z*4.8-t*2.13+sin(pos.x*.48));
-          float ripples=sin(pos.z*23.+t*4.+sin(pos.x*3.2))*detail;
-          float spec=pow(1.-abs(ray.y),4.);
-          vec3 col=mix(vec3(.038,.109,.115)*light,fogColor,.21+spec*.55+waves*.049+ripples*.07);
-          col+=max(0.,waves+ripples-2.)*.19*light;
+          vec2 uv=pos.xz;
+          vec2 wave=texture2D(swell,uv/18.+vec2(-.021,.014)*t).rg-.5;
+          vec2 detail=texture2D(swell,uv.yx/5.3+vec2(.044,.018)*t+wave*.014).gr-.5;
+          vec2 gradient=wave*.57+detail*.32;
+          vec3 n=normalize(vec3(gradient.x,1.,gradient.y));
+          vec3 reflected=reflect(-ray,n);
+          float fresnel=pow(1.-clamp(dot(n,ray),0.,1.),4.);
+          vec3 deep=vec3(.025,.081,.087)*(.12+.88*light);
+          vec3 sky=fogColor*(.70+.29*smoothstep(-.16,.41,reflected.y));
+          vec3 col=mix(deep,sky,.12+.71*fresnel);
+          vec3 sun=normalize(vec3(.69,.31,-.67));
+          col+=pow(max(0.,dot(reflected,sun)),148.)*light*vec3(.65,.57,.45);
           gl_FragColor=vec4(mix(col,fogColor,1.-exp(-density*d*density*d)),1.);
           #include <colorspace_fragment>
         }`,

@@ -1,5 +1,6 @@
 import type { World } from '../sim/world.ts'
 import { relay } from '../sim/world.ts'
+import { pier } from '../sim/harbour.ts'
 import type { Point } from '../sim/math.ts'
 import { clamp, distance, random, noise } from '../sim/math.ts'
 import { EXTENT, places, roads, SIDE } from '../sim/terrain.ts'
@@ -55,6 +56,8 @@ function drawTerrain(world: World) {
       c.stroke()
     }
   }
+  c.fillStyle = '#867959'
+  for (const d of pier) c.fillRect(d.x - d.width / 2, d.z - d.depth / 2, d.width, d.depth)
   c.fillStyle = '#4b4336'
   for (const b of world.houses) c.fillRect(b.x - b.width / 2, b.z - b.depth / 2, b.width, b.depth)
   c.strokeStyle = '#182a244d'

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { noise, random, TAU } from '../sim/math.ts'
 import type { Tree, World } from '../sim/world.ts'
 import { roadDistance } from '../sim/terrain.ts'
+import { onPier } from '../sim/harbour.ts'
 import { Materials, Model, paintSurface } from './geometry.ts'
 
 const white = new T.Color()
@@ -356,7 +357,13 @@ export class Forest {
             size = rng() * 0.7 + 0.4
           const angle = rng() * TAU,
             hue = rng()
-          if (y < 0.77 || roadDistance(x, z) < 3.45 + hue * 0.83 || w.inside({ x, z }) || i >= 22998)
+          if (
+            y < 0.77 ||
+            onPier(x, z) ||
+            roadDistance(x, z) < 3.45 + hue * 0.83 ||
+            w.inside({ x, z }) ||
+            i >= 22998
+          )
             continue
           position.set(x, y + 0.017, z)
           const height = 0.75 * size * f

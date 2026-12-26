@@ -1,6 +1,7 @@
 import { clamp, dist2, Grid, noise, offset, random, rayBox, TAU } from './math.ts'
 import type { Box, Vec, Point } from './math.ts'
 import { Terrain, places, roadDistance } from './terrain.ts'
+import { cargo, crane, cutter, onPier, deckHeight } from './harbour.ts'
 
 export type Use = 'home' | 'medical' | 'store' | 'shed' | 'barracks' | 'lodge' | 'depot' | 'radio'
 export type Loot = Use | 'starter' | 'car' | 'cell' | 'coil' | 'rations' | 'arms'
@@ -116,9 +117,17 @@ export class World {
     this.villages()
     this.infrastructure()
     this.woodland()
+    for (const c of cargo) {
+      const base = this.ground(c.x, c.z)
+      this.box(c, 7, 2.52, base - 0.5, base + c.stack * 2.7)
+    }
+    this.box(crane, 3.8, 3.8, deckHeight - 0.25, deckHeight + 10.2)
+    this.box(cutter, 13.8, 4.35, -2, 2.06)
+    this.box(cutter, 4.3, 3.42, 2, 4.37)
   }
   ground(x: number, z: number) {
-    return this.terrain.at(x, z)
+    const base = this.terrain.at(x, z)
+    return onPier(x, z) ? Math.max(base, deckHeight) : base
   }
   at(p: Point, h = 0): Vec {
     return { x: p.x, z: p.z, y: this.ground(p.x, p.z) + h }
@@ -414,7 +423,7 @@ export class World {
     for (let i = 0; i < 36400; i++) {
       const x = rng() * 1400 - 700,
         z = rng() * 1450 - 725
-      const y = this.ground(x, z)
+      const y = this.terrain.at(x, z)
       if (y < 1.6 || roadDistance(x, z) < 6 || noise(x / 74 + 3, z / 73) + rng() * 0.52 < 0.62) continue
       const settlement = places.some((p) => dist2(p, { x, z }) < p.radius * p.radius * 0.95)
       if (settlement && (rng() > 0.13 || this.houses.some((h) => dist2(h, { x, z }) < 120))) continue

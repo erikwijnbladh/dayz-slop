@@ -261,3 +261,28 @@ test('disconnected players do not obstruct doors and connected survivors do', ()
   interact()
   assert.equal(game.open[0], false)
 })
+test('walk the pier, drop into the sea, swim round the deck and reach the beach', () => {
+  const { p, input, advance, game } = setup()
+  Object.assign(p, w.at({ x: 220, z: 300 }))
+  input.forward = 1
+  input.yaw = Math.PI / 2
+  advance(9)
+  assert.ok(p.x > 253 && p.y > 1.8 && !p.swimming)
+  advance(6)
+  assert.ok(p.x > 272 && p.swimming)
+  input.yaw = -Math.PI / 2
+  advance(3)
+  assert.ok(p.x > 269 && p.x < 269.1 && p.swimming, 'Swimmers cannot walk through pilings')
+  input.yaw = Math.PI
+  advance(10)
+  input.yaw = -Math.PI / 2
+  advance(25)
+  assert.ok(p.x < 223 && !p.swimming && p.y > 1)
+  for (const [x, z] of [
+    [243, 309],
+    [262, 291],
+    [264, 313],
+  ]) {
+    assert.ok(w.blocked(x, z, w.ground(x, z), 0.33, 1.77, game.open))
+  }
+})

@@ -3,6 +3,7 @@ import { flatten, HALF, labelPlane, Model, PI } from './geometry.ts'
 import type { Materials, XYZ } from './geometry.ts'
 import { building, carModel, container, doorModel, signage } from './structures.ts'
 import { mast, relay } from '../sim/world.ts'
+import { harbour, fishingBoat } from './harbour.ts'
 import type { World } from '../sim/world.ts'
 import { dist2, mix, offset, random } from '../sim/math.ts'
 import type { Point } from '../sim/math.ts'
@@ -116,6 +117,7 @@ export class Town {
   dynamic = new Map<number, T.Object3D>()
   bag: T.Group
   flame: T.Group
+  boat: T.Group
   constructor(scene: T.Scene, m: Materials, w: World) {
     this.scene = scene
     this.world = w
@@ -274,6 +276,9 @@ export class Town {
       addDynamic(g, s, 164)
     }
     siteProps(m, w, add)
+    harbour(m, w, add)
+    this.boat = fishingBoat(m)
+    addDynamic(this.boat, this.boat.position, 251)
     for (const [x, z, h] of [
       [mast.x, mast.z, 65],
       [8, 401, 36],
@@ -282,8 +287,10 @@ export class Town {
     ]) {
       const group = tower(m, h)
       group.position.set(x, w.ground(x, z), z)
-      const red = new T.Mesh(new T.SphereGeometry(0.31, 10, 6), m.get('beacon').clone())
-      red.material = new T.MeshBasicMaterial({ color: 0xff3717 })
+      const red = new T.Mesh(
+        new T.SphereGeometry(0.31, 10, 6),
+        new T.MeshBasicMaterial({ color: 0xff3717 }),
+      )
       red.position.set(0, h + 4.05, 0)
       group.add(red)
       this.towers.push(red)
@@ -298,6 +305,11 @@ export class Town {
     const p = view.player
     for (const b of this.blocks)
       b.group.visible = dist2(p, b.anchor) < Math.min(b.distance, far + 36) ** 2
+    if (this.boat.visible) {
+      this.boat.position.y = Math.sin(view.time * 1.25) * 0.089
+      this.boat.rotation.x = Math.sin(view.time * 1.52 + 0.6) * 0.035 - 0.038
+      this.boat.rotation.z = Math.sin(view.time * 1.1) * 0.012
+    }
     for (const [i, d] of this.doors.entries()) {
       d.pivot.rotation.y = mix(d.pivot.rotation.y, view.open[i] ? -1.48 : 0, 1 - Math.exp(-dt * 12))
     }
