@@ -42,8 +42,9 @@ import type {
   Signal,
   View,
 } from './state.ts'
-import { creature, populate, sound, updateMob } from './ai.ts'
+import { creature, populate, sound, updateMob, separate } from './ai.ts'
 import type { Brain } from './ai.ts'
+import { inTruck } from './vehicles.ts'
 import { drive, exitSpot, movePlayer } from './movement.ts'
 import { findTarget } from './interact.ts'
 
@@ -291,7 +292,7 @@ export class Game {
     const origin = eyePosition(p)
     const direction = dir(p.yaw + (this.rng() - 0.5) * spread, p.pitch + (this.rng() - 0.5) * spread)
     const range = w?.range ?? hand!.reach
-    let best = this.world.ray(origin, direction, range, this.open),
+    let best = this.world.ray(origin, direction, range, this.open, true, this.cars),
       head = false
     let hit: Mob | Player | undefined
     const consider = (v: Mob | Player) => {
@@ -311,7 +312,8 @@ export class Game {
         const d = distance(v, p)
         if (d > best || Math.abs(deltaAngle(p.yaw, bearing(p, v))) > 0.86 || Math.abs(p.y - v.y) > 1.56)
           return
-        if (!this.world.clear(origin, { x: v.x, y: v.y + height * 0.68, z: v.z }, this.open)) return
+        if (!this.world.clear(origin, { x: v.x, y: v.y + height * 0.68, z: v.z }, this.open, this.cars))
+          return
         best = d
         hit = v
         return
@@ -513,7 +515,7 @@ export class Game {
     const c = this.cars[p.car]
     if (!c) return
     if (!force && Math.abs(c.speed) > 4) return this.notice(p, 'Slow down to exit')
-    const dest = exitSpot(this.world, c, this.open)
+    const dest = exitSpot(this.world, c, this.open, this.cars)
     if (!dest && !force) return this.notice(p, 'Both doors blocked')
     Object.assign(p, dest ?? this.world.freeSpot(c, this.rng, 6, this.open))
     c.driver = ''
@@ -775,7 +777,15 @@ export class Game {
       if (input.fire && (p.gun === 'carbine' || !isGun(p.gun))) this.shoot(p)
       if (p.car >= 0) {
         const c = this.cars[p.car]
-        const impact = drive(this.world, c, input, dt, this.open)
+        const pedestrians = Array.from(this.inputs.keys(), (key) => this.players.get(key)!).filter(
+          (other) => other.car < 0 && other.hp > 0,
+        )
+        const { impact, pedestrian } = drive(this.world, c, input, dt, this.open, this.cars, pedestrians)
+        if (pedestrian && impact > 4) {
+          const wasAlive = pedestrian.hp > 0
+          this.damage(pedestrian, impact * 4.8, p.name + ' · Utility truck', c, true)
+          if (wasAlive && pedestrian.hp <= 0) p.pvp++
+        }
         p.x = c.x
         p.y = c.y
         p.z = c.z
@@ -784,7 +794,7 @@ export class Game {
         if (impact > 11) this.damage(p, (impact - 10) * 2.5, 'Vehicle crash', p, false)
         if (p.hp <= 0) continue
         if (p.moving > 4) {
-          for (const m of this.mobs) if (m.hp > 0 && dist2(c, m) < 2.3 ** 2) this.woundMob(m, p, 125)
+          for (const m of this.mobs) if (m.hp > 0 && inTruck(c, m, 0.28)) this.woundMob(m, p, 125)
           if (Math.floor(this.time * 2) !== Math.floor((this.time - dt) * 2))
             sound(this.mobs, c, 58, this.time)
         }
@@ -797,6 +807,7 @@ export class Game {
       time: this.time,
       open: this.open,
       players,
+      cars: this.cars,
       light,
       rng: this.rng,
       emit: (m) => this.emit(m),
@@ -812,9 +823,15 @@ export class Game {
         if (this.rng() < 0.085) p.sick = true
       },
     }
+    const active: Mob[] = []
     for (const m of this.mobs) {
-      if (m.hp <= 0 || players.some((p) => dist2(p, m) < 165 ** 2)) updateMob(m, brain, dt)
+      if (m.hp <= 0) updateMob(m, brain, dt)
+      else if (players.some((p) => dist2(p, m) < 165 ** 2)) {
+        updateMob(m, brain, dt)
+        active.push(m)
+      }
     }
+    separate(active, brain)
     if (this.signal.end) {
       if (!players.some((p) => p.hp > 0 && p.car < 0 && distance(p, relay) < RELAY_RADIUS)) {
         this.signal.end = 0

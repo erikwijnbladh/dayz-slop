@@ -1,8 +1,9 @@
 import type { World } from './world.ts'
-import type { Mob, Player, Message } from './state.ts'
+import type { Mob, Player, Message, Car } from './state.ts'
 import { eyePosition } from './state.ts'
 import type { Point } from './math.ts'
 import { bearing, clamp, deltaAngle, distance, dist2, offset, TAU } from './math.ts'
+import { blockedByTruck } from './vehicles.ts'
 import { move } from './movement.ts'
 import { places } from './terrain.ts'
 
@@ -93,7 +94,7 @@ const radius = 24,
 const counts = side * side
 const queue = new Int16Array(counts),
   parents = new Int16Array(counts)
-function route(w: World, m: Mob, end: Point, open: boolean[]) {
+function route(w: World, m: Mob, end: Point, open: boolean[], cars: Car[]) {
   const spacing = 0.81,
     center = radius * side + radius
   let head = 0,
@@ -123,7 +124,7 @@ function route(w: World, m: Mob, end: Point, open: boolean[]) {
       const p = point(next),
         y = w.ground(p.x, p.z)
       parents[next] = from
-      if (y < 0.08 || w.blocked(p.x, p.z, y, 0.298, 1.71, open)) continue
+      if (y < 0.08 || blockedByTruck(cars, p, 0.3) || w.blocked(p.x, p.z, y, 0.298, 1.71, open)) continue
       queue[tail++] = next
       const d = dist2(p, end)
       if (d < min) {
@@ -141,6 +142,7 @@ export interface Brain {
   time: number
   open: boolean[]
   players: Player[]
+  cars: Car[]
   light: number
   rng: () => number
   emit: (msg: Message) => void
@@ -164,7 +166,7 @@ export function updateMob(m: Mob, b: Brain, dt: number) {
         target &&
         distance(target, m) < 2.06 &&
         target.car < 0 &&
-        w.clear({ ...m, y: m.y + 1.26 }, eyePosition(target), open)
+        w.clear({ ...m, y: m.y + 1.26 }, eyePosition(target), open, b.cars)
       )
         b.hurt(target, m)
       m.mode = 'pursue'
@@ -196,7 +198,7 @@ export function updateMob(m: Mob, b: Brain, dt: number) {
         }
         continue
       }
-      if ((d < hearing || sight) && w.clear({ ...m, y: m.y + 1.53 }, eyePosition(p), open)) {
+      if ((d < hearing || sight) && w.clear({ ...m, y: m.y + 1.53 }, eyePosition(p), open, b.cars)) {
         target = p
         close = d
       } else if (!m.target && d < hearing) {
@@ -269,16 +271,47 @@ export function updateMob(m: Mob, b: Brain, dt: number) {
   const dx = Math.sin(heading) * amount,
     dz = -Math.cos(heading) * amount
   const prev = { x: m.x, z: m.z }
-  move(w, m, open, dx, dz, 0.285, 1.72, false)
+  move(w, m, open, dx, dz, 0.285, 1.72, false, 0, b.cars)
   m.speed = distance(m, prev) / dt
   const advance = (m.x - prev.x) * Math.sin(heading) - (m.z - prev.z) * Math.cos(heading)
   if (advance < amount * 0.74 && time > m.pathTimer) {
     m.pathTimer = time + 0.94 + rng() * 0.4
-    if (run) m.path = route(w, m, m.goal, open)
+    if (run) m.path = route(w, m, m.goal, open, b.cars)
     else if (m.mode === 'flee') m.goal = offset(m, m.yaw + (rng() > 0.5 ? 1 : -1) * 1.3, 0, 19)
     else {
       m.mode = 'idle'
       m.timer = rng() * 3
+    }
+  }
+}
+// Resolve shoulder-to-shoulder contact after navigation. Only active creatures
+// around survivors are considered. Every push still respects solid geometry.
+export function separate(mobs: Mob[], b: Brain) {
+  const displace = (m: Mob, x: number, z: number) => {
+    move(b.world, m, b.open, x, z, 0.282, 1.72, false, 0, b.cars)
+  }
+  for (let i = 0; i < mobs.length; i++) {
+    const m = mobs[i]
+    if (m.hp <= 0) continue
+    for (const p of b.players) {
+      const d = dist2(m, p)
+      if (p.car >= 0 || d >= 0.59 ** 2 || p.hp <= 0) continue
+      const length = Math.sqrt(d)
+      const push = (0.59 - length) / Math.max(0.001, length)
+      displace(m, length ? (m.x - p.x) * push : 0.59, (m.z - p.z) * push)
+    }
+    for (let j = 0; j < i; j++) {
+      const n = mobs[j]
+      if (n.hp <= 0 || Math.abs(m.x - n.x) > 0.86 || Math.abs(m.z - n.z) > 0.86) continue
+      const size = m.kind === 'deer' || n.kind === 'deer' ? 0.85 : 0.605
+      const d = dist2(m, n)
+      if (d > size * size) continue
+      const length = Math.sqrt(d)
+      const push = ((size - length) * 0.5) / Math.max(0.001, length)
+      const x = length ? (m.x - n.x) * push : 0.3,
+        z = (m.z - n.z) * push
+      displace(m, x, z)
+      displace(n, -x, -z)
     }
   }
 }

@@ -1,10 +1,11 @@
-import type { Car, Control, Player, Survivor } from './state.ts'
-import type { Point, Vec } from './math.ts'
+import type { Car, Control, Player } from './state.ts'
+import type { Vec } from './math.ts'
 import { clamp, dir, distance, mix, offset } from './math.ts'
 import type { World } from './world.ts'
 import { EXTENT, roadDistance } from './terrain.ts'
 import { onPier } from './harbour.ts'
 import { eyes } from './state.ts'
+import { blockedByTruck, inTruck, trucksOverlap } from './vehicles.ts'
 
 export function move(
   world: World,
@@ -16,6 +17,7 @@ export function move(
   height: number,
   allowWater = true,
   lift = 0,
+  cars: readonly Car[] = [],
 ) {
   // Separate axes let a person slide along the wall. Limit the step so a low tick
   // rate cannot tunnel through a wall or vehicle barrier.
@@ -27,6 +29,7 @@ export function move(
     const allowed = (a: number, b: number) => {
       const h = world.ground(a, b)
       if (onPier(a, b) && h > p.y + 0.53) return false
+      if (cars.length && blockedByTruck(cars, { x: a, z: b }, r, p)) return false
       return (allowWater || h > 0.05) && !world.blocked(a, b, Math.max(h, -1.23) + lift, r, height, open)
     }
     if (dx && allowed(x, p.z)) p.x = x
@@ -71,16 +74,7 @@ export function movePlayer(
     p.jump = Math.max(0, p.jump + p.vy * dt)
     if (p.jump === 0) p.vy = 0
   }
-  move(world, p, open, dest.x - p.x, dest.z - p.z, 0.33, eyes(p) + 0.13, true, p.jump)
-  for (const car of vehicles) {
-    if (distance(car, p) > 2.8) continue
-    const local = relative(car, car.yaw, p)
-    if (Math.abs(local.x) < 1.22 && Math.abs(local.z) < 2.57 && Math.abs(car.speed) < 1) {
-      p.x = origin.x
-      p.z = origin.z
-      p.y = world.ground(p.x, p.z) + p.jump
-    }
-  }
+  move(world, p, open, dest.x - p.x, dest.z - p.z, 0.33, eyes(p) + 0.13, true, p.jump, vehicles)
   const amount = distance(origin, p)
   p.walked += amount
   p.moving = amount / Math.max(0.001, dt)
@@ -89,12 +83,15 @@ export function movePlayer(
   if (p.stamina < 1) p.exhausted = true
   if (p.stamina > 21) p.exhausted = false
 }
-export function relative(o: Point, yaw: number, p: Point) {
-  const x = p.x - o.x,
-    z = p.z - o.z
-  return { x: x * Math.cos(yaw) + z * Math.sin(yaw), z: z * Math.cos(yaw) - x * Math.sin(yaw) }
-}
-export function drive(world: World, car: Car, input: Control, dt: number, open: boolean[]) {
+export function drive(
+  world: World,
+  car: Car,
+  input: Control,
+  dt: number,
+  open: boolean[],
+  vehicles: Car[],
+  pedestrians: Player[],
+) {
   const onRoad = roadDistance(car.x, car.z) < 4
   const accel = car.fuel > 0 ? input.forward : 0
   const top = onRoad ? 22 : 12.5
@@ -105,25 +102,37 @@ export function drive(world: World, car: Car, input: Control, dt: number, open: 
     1 - Math.exp(-dt * (braking ? 1.72 : accel ? 0.6 : 1.55)),
   )
   if (Math.abs(car.speed) < 0.04) car.speed = 0
-  car.yaw += input.side * dt * 1.52 * clamp(car.speed / 3, -1, 1)
-  const v = dir(car.yaw, 0)
+  const yaw = car.yaw + input.side * dt * 1.52 * clamp(car.speed / 3, -1, 1)
+  const v = dir(yaw, 0)
   const ahead = car.speed * dt + Math.sign(car.speed) * 1.48
   const x = car.x + v.x * ahead,
     z = car.z + v.z * ahead
   const y = world.ground(x, z)
+  const proposed = { ...car, yaw, x: car.x + v.x * car.speed * dt, z: car.z + v.z * car.speed * dt }
+  const obstacle = vehicles.some((other) => other.id !== car.id && trucksOverlap(proposed, other))
+  const pedestrian = pedestrians.find(
+    (person) => inTruck(proposed, person, 0.32) && !inTruck(car, person, 0.32),
+  )
   let impact = 0
-  if (y < 0.3 || Math.abs(y - car.y) > 1.5 || world.blocked(x, z, y, 0.99, 1.8, open)) {
+  if (
+    obstacle ||
+    pedestrian ||
+    y < 0.3 ||
+    Math.abs(y - car.y) > 1.5 ||
+    world.blocked(x, z, y, 0.99, 1.8, open)
+  ) {
     impact = Math.abs(car.speed)
     car.speed = 0
   } else {
-    car.x += v.x * car.speed * dt
-    car.z += v.z * car.speed * dt
+    car.yaw = yaw
+    car.x = proposed.x
+    car.z = proposed.z
     car.y = world.ground(car.x, car.z)
     car.fuel = clamp(car.fuel - dt * (0.09 + Math.abs(car.speed) * 0.029), 0, 100)
   }
-  return impact
+  return { impact, pedestrian }
 }
-export function exitSpot(world: World, car: Car, open: boolean[]) {
+export function exitSpot(world: World, car: Car, open: boolean[], vehicles: Car[]) {
   for (const [x, z] of [
     [-1.8, 0],
     [1.8, 0],
@@ -133,10 +142,13 @@ export function exitSpot(world: World, car: Car, open: boolean[]) {
     [2.65, 2.8],
   ]) {
     const p = world.at(offset(car, car.yaw, x, z))
-    if (p.y > -0.6 && !world.blocked(p.x, p.z, p.y, 0.41, 1.82, open)) return p
+    if (
+      p.y > -0.6 &&
+      !blockedByTruck(vehicles, p, 0.35) &&
+      !world.blocked(p.x, p.z, p.y, 0.41, 1.82, open) &&
+      world.clear({ ...car, y: car.y + 1.26 }, { ...p, y: p.y + 1.35 }, open)
+    )
+      return p
   }
   return null
-}
-export function isMoving(p: Survivor) {
-  return p.moving > 0.3 && p.car < 0
 }

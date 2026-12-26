@@ -1,5 +1,7 @@
 import { clamp, dist2, Grid, noise, offset, random, rayBox, TAU } from './math.ts'
 import type { Box, Vec, Point } from './math.ts'
+import { truckRay } from './vehicles.ts'
+import type { Car } from './state.ts'
 import { Terrain, places, roadDistance } from './terrain.ts'
 import { cargo, crane, cutter, onPier, deckHeight } from './harbour.ts'
 
@@ -494,10 +496,10 @@ export class World {
     return hit
   }
   // Returns the distance to the first solid surface or the weapon's maximum reach.
-  ray(o: Vec, d: Vec, max: number, open: readonly boolean[], terrain = true) {
+  ray(o: Vec, d: Vec, max: number, open: readonly boolean[], terrain = true, cars: readonly Car[] = []) {
     const ex = o.x + d.x * max,
       ez = o.z + d.z * max
-    let best = max
+    let best = cars.length ? truckRay(cars, o, d, max) : max
     this.grid.query(Math.min(o.x, ex), Math.min(o.z, ez), Math.max(o.x, ex), Math.max(o.z, ez), (b) => {
       if (b.door !== undefined && open[b.door]) return
       best = Math.min(best, rayBox(o, d, b, best))
@@ -511,13 +513,13 @@ export class World {
       }
     return best
   }
-  clear(a: Vec, b: Vec, open: readonly boolean[]) {
+  clear(a: Vec, b: Vec, open: readonly boolean[], cars: readonly Car[] = []) {
     const dx = b.x - a.x,
       dy = b.y - a.y,
       dz = b.z - a.z
     const len = Math.hypot(dx, dy, dz)
     if (len < 0.1) return true
-    return this.ray(a, { x: dx / len, y: dy / len, z: dz / len }, len, open) >= len - 0.04
+    return this.ray(a, { x: dx / len, y: dy / len, z: dz / len }, len, open, true, cars) >= len - 0.04
   }
   freeSpot(base: Point, rng: () => number, radius: number, open: boolean[]) {
     for (let i = 0; i < 36; i++) {

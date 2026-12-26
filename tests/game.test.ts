@@ -9,6 +9,7 @@ import { idle } from '../src/sim/state.ts'
 import { parsePacket } from '../src/sim/protocol.ts'
 import { capacity, itemKeys, weight } from '../src/sim/items.ts'
 import { creature } from '../src/sim/ai.ts'
+import { inTruck, trucksOverlap } from '../src/sim/vehicles.ts'
 
 const w = new World()
 function setup(full = false) {
@@ -330,4 +331,70 @@ test('one shared drop arrives after the relay, survives a restart and cannot be 
   next.command(b.id, { type: 'take', item: 'nato', id: drop.id })
   assert.equal(b.bag.nato, 60)
   assert.equal(next.caches.filter((c) => c.model === 'airdrop').length, 1)
+})
+test('truck panels cover crouched people, windows allow sight and an infected moves around the cab', () => {
+  const { p, game, input } = setup()
+  const car = game.cars[0]
+  Object.assign(p, w.at({ x: 0, z: 455 }), { safe: 0, stance: 'prone' })
+  Object.assign(car, w.at({ x: 0, z: 450 }), { yaw: Math.PI / 2 })
+  assert.ok(w.clear(w.at(p, 1.54), w.at({ x: 0, z: 445 }, 1.54), game.open, game.cars))
+  assert.ok(!w.clear(w.at(p, 0.66), w.at({ x: 0, z: 445 }, 0.66), game.open, game.cars))
+  const m = creature(w, 500, { x: 0, z: 445 }, game.rng)
+  Object.assign(m, { target: p.id, mode: 'pursue', memory: 32, goal: { x: 0, z: 455 }, yaw: Math.PI })
+  game.mobs = [m]
+  input.pitch = 0
+  game.command(p.id, { type: 'fire' })
+  assert.equal(m.hp, 92)
+  assert.ok(game.events.some((e) => e.kind === 'impact'))
+  let detour = 0
+  for (let i = 0; i < 150; i++) {
+    game.tick()
+    assert.ok(!inTruck(car, m))
+    detour = Math.max(detour, Math.abs(m.x))
+  }
+  assert.ok(detour > 2.5)
+  assert.ok(p.hp < 100)
+})
+test('vehicles stop before other trucks and pedestrians and allow a safe exit', () => {
+  for (const driver of [true, false]) {
+    const { input, game, p, advance } = setup()
+    const [a, b] = game.cars
+    Object.assign(a, w.at({ x: 0, z: 460 }), { yaw: 0 })
+    Object.assign(p, w.at({ x: -1.85, z: 460 }))
+    const q = game.join('two', 'Other')
+    q.safe = 0
+    if (driver) Object.assign(b, w.at({ x: 0, z: 436 }), { yaw: Math.PI / 2 })
+    else Object.assign(q, w.at({ x: 0, z: 436 }))
+    game.command(p.id, { type: 'interact', target: 'truck:0' })
+    input.forward = 1
+    advance(3)
+    assert.ok(a.z > 438 && a.z < 440.25)
+    assert.ok(!trucksOverlap(a, b))
+    assert.ok(!inTruck(a, q))
+    if (!driver) assert.ok(q.hp < 100)
+    game.command(p.id, { type: 'exitCar' })
+    assert.equal(p.car, -1)
+    assert.ok(!game.cars.some((c) => inTruck(c, p)))
+  }
+})
+test('a returning survivor can move clear of a newly parked truck', () => {
+  const { game, p, advance, input } = setup()
+  const a = game.cars[0]
+  Object.assign(p, w.at(a))
+  input.side = -1
+  advance(0.85)
+  assert.ok(!inTruck(a, p))
+  input.side = 1
+  advance(2)
+  assert.ok(!inTruck(a, p))
+  assert.ok(p.x < a.x - 1.23)
+})
+test('pursuing infected can fan out from an overlapping spawn', () => {
+  const { game, p, advance } = setup()
+  Object.assign(p, w.at({ x: 0, z: 455 }), { safe: 20 })
+  game.mobs = Array.from({ length: 6 }, (_, i) => creature(w, i, { x: 0, z: 445 }, game.rng))
+  for (const m of game.mobs)
+    Object.assign(m, { mode: 'pursue', target: p.id, memory: 30, goal: { x: 0, z: 455 } })
+  advance(3.2)
+  for (const m of game.mobs) for (const n of game.mobs) if (m !== n) assert.ok(distance(m, n) > 0.39)
 })
