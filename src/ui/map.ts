@@ -4,7 +4,7 @@ import { pier } from '../sim/harbour.ts'
 import type { Point } from '../sim/math.ts'
 import { clamp, distance, random, noise } from '../sim/math.ts'
 import { EXTENT, places, roads, SIDE } from '../sim/terrain.ts'
-import { climate } from '../sim/state.ts'
+import { climate, RELAY_RADIUS } from '../sim/state.ts'
 import type { View } from '../sim/state.ts'
 import { objective } from '../sim/interact.ts'
 import { $, button, icon } from './icons.ts'
@@ -89,11 +89,13 @@ export class FieldMap {
   zoom = 1
   center: Point = { x: 0, z: 0 }
   cached = ''
+  lastMission = ''
   drag?: { x: number; z: number; start: Point; moved: boolean }
   constructor(w: World) {
     this.world = w
   }
-  private goals() {
+  private goals(view: View) {
+    const drop = view.caches.find((c) => c.model === 'airdrop')
     return [
       {
         name: 'Havn Pier',
@@ -105,17 +107,35 @@ export class FieldMap {
         label: 'Tuning coil · East barracks',
         p: this.world.crates.find((c) => c.kind === 'coil')!,
       },
-      { name: 'Skarn Relay', label: 'Repair the transmitter', p: relay },
+      drop
+        ? { name: 'Relief supplies', label: 'Skarn · Drop zone', p: drop }
+        : {
+            name: 'Skarn Relay',
+            label: view.signal.online
+              ? 'Transmitter online'
+              : view.signal.end
+                ? 'Defend the transmitter'
+                : 'Repair the transmitter',
+            p: relay,
+          },
     ]
   }
-  open(view: View) {
-    this.cached = ''
-    const goals = this.goals(),
+  private mission(view: View) {
+    const goals = this.goals(view),
       done = [
         view.signal.cell || view.player.bag.cell,
         view.signal.coil || view.player.bag.coil,
         view.signal.online,
       ]
+    return goals
+      .map(
+        (goal, i) =>
+          `<button data-action="pin-${i}" class="pin-goal ${done[i] ? 'done' : ''}">${icon(goal.name === 'Relief supplies' ? 'Package' : done[i] ? 'Check' : 'MapPin')}<span>${goal.name}<small>${goal.label}</small></span><b>${gridRef(goal.p)}</b></button>`,
+      )
+      .join('')
+  }
+  open(view: View) {
+    this.cached = ''
     frame(
       'Island map',
       'Map',
@@ -129,7 +149,7 @@ export class FieldMap {
         <h4>Radio log</h4>
         <h3>The last relay</h3>
         <p id="objective">${objective(view)}</p>
-        <div id="mission">${goals.map((goal, i) => `<button data-action="pin-${i}" class="pin-goal ${done[i] ? 'done' : ''}">${icon(done[i] ? 'Check' : 'MapPin')}<span>${goal.name}<small>${goal.label}</small></span><b>${gridRef(goal.p)}</b></button>`).join('')}</div>
+        <div id="mission"></div>
         <p class="note">Select a location on the map or in the log to set a waypoint. Drag to pan when zoomed in.</p>
         <div id="map-info"></div>
         <div class="actions">${button('clear-pin', 'Clear pin', 'X')}${button('back', 'Back', 'ArrowLeft', 'primary')}</div>
@@ -191,7 +211,7 @@ export class FieldMap {
       this.zoom = 2.2
     } else if (action === 'clear-pin') this.waypoint = undefined
     else if (action.startsWith('pin-')) {
-      const p = this.goals()[Number(action.slice(4))].p
+      const p = this.goals(view)[Number(action.slice(4))].p
       this.waypoint = { x: p.x, z: p.z }
       if (this.zoom > 1) this.center = { ...this.waypoint }
     }
@@ -211,6 +231,10 @@ export class FieldMap {
       this.zoom,
       this.waypoint,
       sky.clock,
+      view.signal.cell,
+      view.signal.coil,
+      !!p.bag.coil,
+      !!p.bag.cell,
       objective(view),
     ])
     if (this.cached === sig) return
@@ -236,6 +260,25 @@ export class FieldMap {
       ctx.fillStyle = '#272e27'
       ctx.strokeText(place.name.toUpperCase(), x, y)
       ctx.fillText(place.name.toUpperCase(), x, y)
+    }
+    const mission = this.mission(view)
+    if (this.lastMission !== mission || !$('#mission').childElementCount) {
+      $('#mission').innerHTML = mission
+      this.lastMission = mission
+    }
+    const drop = view.caches.find((c) => c.model === 'airdrop')
+    if (drop || view.signal.end) {
+      const target = drop ?? relay
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(X(target.x), Z(target.z), drop ? 17 : RELAY_RADIUS * scale, 0, Math.PI * 2)
+      ctx.fillStyle = '#ff731f38'
+      ctx.strokeStyle = '#a43718'
+      ctx.setLineDash([6, 5])
+      ctx.lineWidth = 3
+      ctx.fill()
+      ctx.stroke()
+      ctx.restore()
     }
     const wp = this.waypoint
     if (wp) {

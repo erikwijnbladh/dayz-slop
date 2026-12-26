@@ -5,6 +5,9 @@ import { clamp, smooth, TAU } from './math.ts'
 export const STEP_TIME = 1 / 30
 export const SAVE_VERSION = 1
 export const MAX_PLAYERS = 12
+export const RELAY_SECONDS = 45
+export const RELAY_RADIUS = 45
+export const FLIGHT_SECONDS = 22
 export type Stance = 'stand' | 'crouch' | 'prone'
 export interface Control {
   forward: number
@@ -143,6 +146,7 @@ export interface Animal extends Vec {
   hit: number
 }
 export interface Mob extends Animal {
+  reinforcement?: boolean
   target: string
   goal: Point
   memory: number
@@ -157,6 +161,7 @@ export interface Cache extends Vec {
   label: string
   expires: number
   model: 'corpse' | 'parcel' | 'stag' | 'airdrop' | 'static'
+  lands?: number
 }
 export interface Car extends Vec {
   id: number

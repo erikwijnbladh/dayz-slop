@@ -1,6 +1,6 @@
 import { clamp, deltaAngle, dir, dist2, distance, bearing, offset, random, rayBox } from './math.ts'
 import type { Point, Vec } from './math.ts'
-import { World, relay } from './world.ts'
+import { World, relay, dropZone } from './world.ts'
 import { spawn } from './terrain.ts'
 import {
   change,
@@ -24,6 +24,9 @@ import {
   publicPlayer,
   SAVE_VERSION,
   STEP_TIME,
+  RELAY_SECONDS,
+  RELAY_RADIUS,
+  FLIGHT_SECONDS,
 } from './state.ts'
 import type {
   Animal,
@@ -169,7 +172,9 @@ export class Game {
       const { x, y, z, id, mode, kind, yaw, timer, hp, speed, skin, hit } = m
       animals.push({ x, y, z, id, mode, kind, yaw, timer, hp, speed, skin, hit })
     }
-    const caches = this.caches.filter((c) => dist2(p, c) < (c.model === 'static' ? 12 ** 2 : 160 ** 2))
+    const caches = this.caches.filter(
+      (c) => c.model === 'airdrop' || dist2(p, c) < (c.model === 'static' ? 12 ** 2 : 160 ** 2),
+    )
     return {
       player: p,
       others,
@@ -371,6 +376,7 @@ export class Game {
     const key = 'cache:' + id
     if (!c || findTarget(this.world, this.view(p.id), key)?.key !== key) return
     let n = 0
+    let part = ''
     for (const k of item
       ? [item]
       : itemKeys(c.bag).sort((a, b) => Number(b === 'pack') - Number(a === 'pack'))) {
@@ -381,6 +387,7 @@ export class Game {
       change(p.bag, k, count)
       change(c.bag, k, -count)
       n += count
+      if (k === 'cell' || k === 'coil') part = items[k].name
     }
     if (n === 0) {
       this.notice(p, 'No space or already equipped')
@@ -393,7 +400,8 @@ export class Game {
       if (c.model === 'static') c.expires = this.time + 430
       else this.caches = this.caches.filter((cache) => cache.id !== c.id)
     }
-    this.notice(p, '+' + n + ' ' + (item ? items[item].name : 'supplies'), 'pickup')
+    if (part) this.notice(p, part + ' recovered · Check the radio log on your map', 'radio')
+    else this.notice(p, '+' + n + ' ' + (item ? items[item].name : 'supplies'), 'pickup')
   }
   private drop(p: Player, key: Item, all = false) {
     if (!p.bag[key] || p.car >= 0) return
@@ -588,16 +596,25 @@ export class Game {
           'radio',
         )
       if (!s.cell || !s.coil) return this.notice(p, 'Missing ' + (!s.cell ? 'battery' : 'tuning coil'))
-      s.end = this.time + 45
-      this.emit({ kind: 'radio', x: p.x, z: p.z, text: 'Distress call · Stay within 45 m of the relay' })
-      for (let i = 0; i < 8; i++) {
+      s.end = this.time + RELAY_SECONDS
+      this.emit({
+        kind: 'radio',
+        x: p.x,
+        z: p.z,
+        text: 'Distress call · Stay on foot within ' + RELAY_RADIUS + ' m of the relay',
+      })
+      // Keep any surviving attackers in place on a retry. The signal can only
+      // attract eight extra infected at a time, even across a saved session.
+      this.mobs = this.mobs.filter((m) => !m.reinforcement || m.hp > 0)
+      const wave = this.mobs.filter((m) => m.reinforcement).length
+      for (let i = wave; i < 8; i++) {
         const point = this.world.freeSpot(
           offset(p, (i * Math.PI) / 4, 0, 34 + i * 3),
           this.rng,
           4,
           this.open,
         )
-        this.mobs.push(creature(this.world, this.nextId++, point, this.rng))
+        this.mobs.push({ ...creature(this.world, this.nextId++, point, this.rng), reinforcement: true })
       }
       sound(this.mobs, p, 171, this.time)
     }
@@ -799,17 +816,51 @@ export class Game {
       if (m.hp <= 0 || players.some((p) => dist2(p, m) < 165 ** 2)) updateMob(m, brain, dt)
     }
     if (this.signal.end) {
-      if (!players.some((p) => p.hp > 0 && distance(p, relay) < 45)) {
+      if (!players.some((p) => p.hp > 0 && p.car < 0 && distance(p, relay) < RELAY_RADIUS)) {
         this.signal.end = 0
         this.emit({ kind: 'radio', ...relay, text: 'Signal lost · Return to the transmitter' })
       } else if (this.signal.end <= this.time) {
         this.signal.end = 0
         this.signal.online = true
-        this.emit({ kind: 'radio', ...relay, text: 'Signal received · Skarn Relay is online' })
+        this.caches.push({
+          ...this.world.at(dropZone),
+          id: this.nextId++,
+          model: 'airdrop',
+          label: 'Relief supplies',
+          lands: this.time + FLIGHT_SECONDS,
+          expires: this.time + 1200,
+          bag: {
+            medkit: 3,
+            saline: 2,
+            tablets: 2,
+            water: 4,
+            beans: 4,
+            armor: 1,
+            carbine: 1,
+            nato: 60,
+            rounds: 20,
+            scope: 1,
+          },
+        })
+        this.emit({ kind: 'radio', ...relay, text: 'Signal received · Supply drop inbound at Skarn' })
       }
     }
     if (Math.floor(this.time) !== Math.floor(this.time - dt)) {
       this.fires = this.fires.filter((f) => f.expires > this.time)
+      this.mobs = this.mobs.filter(
+        (m) =>
+          !m.reinforcement || (m.hp > 0 ? players.some((p) => dist2(p, m) < 210 ** 2) : m.timer >= 115),
+      )
+      const landed = this.caches.find(
+        (c) => c.lands && Math.floor(c.lands) === Math.floor(this.time - 1),
+      )
+      if (landed)
+        this.emit({
+          kind: 'radio',
+          x: landed.x,
+          z: landed.z,
+          text: 'Relief supplies on the ground · Check your map',
+        })
       this.caches = this.caches.filter((c) => {
         if (!c.expires || c.expires > this.time) return true
         if (c.model !== 'static') return false

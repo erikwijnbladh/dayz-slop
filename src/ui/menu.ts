@@ -245,7 +245,7 @@ export function guide() {
       <h4>Fieldcraft</h4>
       <p>With an axe equipped, press E at a tree for logs. Combine two logs and matches outside for a fire. Cook raw venison nearby. A knife and two pieces of cloth make a bandage.</p>
       <h4>The last relay</h4>
-      <p>Find the battery in the port warehouse and the tuning coil in the fort barracks. Install both at Skarn. Stay near the transmitter until your message goes through. The rest of the coast is yours to explore.</p>
+      <p>Find the battery in the port warehouse and the tuning coil in the fort barracks. Install both at Skarn. Stay on foot within 45 m for 45 seconds. Watch for a parachute above the drop zone. Anyone can loot the relief supplies.</p>
       <h4>Saving</h4>
       <p>Solo play saves to this browser. Multiplayer saves on the host. Dying leaves your equipment where you fell. Fresh supplies return to unattended, empty containers over time.</p>
     </div>

@@ -46,6 +46,7 @@ export interface Fence extends Vec {
 }
 export const relay = { x: -6, z: -307 }
 export const mast = { x: -6, z: -319 }
+export const dropZone = { x: -14, z: -295 }
 export const doorWidth = 1.65
 
 // Room coordinates are relative to the front of the building. A single parts list keeps

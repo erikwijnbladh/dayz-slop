@@ -1,6 +1,6 @@
 import { $, icon, escapeText, key } from './icons.ts'
 import { itemIcon, meters } from './inventory.ts'
-import { climate, hhmm } from '../sim/state.ts'
+import { climate, hhmm, RELAY_RADIUS, RELAY_SECONDS, FLIGHT_SECONDS } from '../sim/state.ts'
 import type { View, Message } from '../sim/state.ts'
 import { guns, isGun, weaponName } from '../sim/items.ts'
 import { contextualHint } from '../sim/interact.ts'
@@ -9,6 +9,7 @@ import type { Point } from '../sim/math.ts'
 import { bearing, clamp, deltaAngle, distance, random, TAU } from '../sim/math.ts'
 import { localDistrict } from '../sim/terrain.ts'
 import { prefs } from '../client/preferences.ts'
+import { relay } from '../sim/world.ts'
 
 function compass() {
   let nodes = ''
@@ -39,6 +40,7 @@ export class Hud {
     $('#hud').innerHTML = `
     <div id="heading"><div id="bearing"></div><div id="compass"><div id="tape">${compass()}</div></div><i></i><span id="pin"></span></div>
     <div id="location"></div>
+    <div id="transmission" hidden><div id="transmission-status"></div><i></i></div>
     <div id="fps"></div>
     <div id="online"></div>
     <div id="radio-chat"></div>
@@ -91,6 +93,37 @@ export class Hud {
       setTimeout(() => msg.remove(), 10000)
     }
   }
+  private transmission(v: View) {
+    const target = $('#transmission')
+    const drop = v.signal.online ? v.caches.find((c) => c.lands && c.lands > v.time) : undefined
+    const end = v.signal.end || drop?.lands
+    target.hidden = !end
+    if (!end) return
+    const remaining = Math.max(0, end - v.time)
+    const range = Math.floor(distance(v.player, drop ?? relay))
+    const out = !drop && (range >= RELAY_RADIUS || v.player.car >= 0)
+    const action = drop
+      ? 'Supply drop'
+      : out
+        ? 'Radio active'
+        : range >= RELAY_RADIUS - 8
+          ? 'Stay close'
+          : 'Defend relay'
+    target.classList.toggle('warn', !drop && !out && range >= RELAY_RADIUS - 8)
+    this.set(
+      'transmission-status',
+      icon(drop ? 'Package' : 'RadioTower') +
+        '<span>' +
+        action +
+        '</span><b>' +
+        range +
+        ' m</b><strong>00:' +
+        hhmm(Math.ceil(remaining)) +
+        '</strong>',
+    )
+    target.querySelector('i')!.style.transform =
+      'scaleX(' + clamp(1 - remaining / (drop ? FLIGHT_SECONDS : RELAY_SECONDS)) + ')'
+  }
   private rain(time: number, rain: number) {
     const c = $<HTMLCanvasElement>('#rain'),
       ctx = c.getContext('2d')!
@@ -138,6 +171,7 @@ export class Hud {
     this.rain(view.time, p.indoors || !prefs.motion ? 0 : weather.rain)
     if (!this.visible || p.hp <= 0) return
     $('#hud').classList.toggle('is-touch', prefs.touch)
+    this.transmission(view)
     const where = localDistrict(p.x, p.z)
     this.set(
       'location',
@@ -166,7 +200,7 @@ export class Hud {
         ? icon('Users') + ' ' + view.onlineCount + ' &nbsp; ' + key('Enter') + ' Chat'
         : '',
     )
-    $('#reticle').hidden = driving || scope || !prefs.reticle || p.aim || p.swimming
+    $('#reticle').hidden = driving || scope || !prefs.reticle || (p.aim && isGun(gun)) || p.swimming
     $('#reticle').style.setProperty('--spread', 6 + Math.min(p.moving, 7) * 1.2 + p.attack * 14 + 'px')
     $('#hit').hidden = this.hitTime < now
     $('#hurt').hidden = this.hurtTime < now

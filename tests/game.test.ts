@@ -286,3 +286,48 @@ test('walk the pier, drop into the sea, swim round the deck and reach the beach'
     assert.ok(w.blocked(x, z, w.ground(x, z), 0.33, 1.77, game.open))
   }
 })
+test('retrying a transmission does not multiply the horde, even after reloading', () => {
+  let { p, game } = setup()
+  const at = w.at({ x: relay.x, z: relay.z + 2.2 })
+  game.signal.cell = game.signal.coil = true
+  for (let i = 0; i < 5; i++) {
+    Object.assign(p, at)
+    game.command(p.id, { type: 'interact', target: 'relay' })
+    assert.ok(game.signal.end)
+    assert.equal(game.mobs.filter((m) => m.reinforcement).length, 8)
+    Object.assign(p, w.at({ x: -24, z: -246 }))
+    game.tick()
+    assert.equal(game.signal.end, 0)
+    game = new Game(w, false, JSON.parse(JSON.stringify(game.save())))
+    p = game.join('one', 'Marta')
+  }
+  assert.ok(!game.caches.some((c) => c.model === 'airdrop'))
+})
+test('one shared drop arrives after the relay, survives a restart and cannot be looted in flight', () => {
+  const { p, game, advance } = setup()
+  const other = game.join('two', 'Elias')
+  Object.assign(p, w.at({ x: relay.x, z: relay.z + 2.2 }))
+  game.signal.end = 0.5
+  game.signal.cell = game.signal.coil = true
+  advance(1)
+  assert.ok(game.signal.online)
+  const [drop] = game.caches.filter((c) => c.model === 'airdrop')
+  assert.ok(drop.lands && drop.lands > game.time)
+  assert.ok(!w.blocked(drop.x, drop.z, drop.y, 1.3, 25, game.open))
+  Object.assign(p, w.at(offset(drop, 0, 0, -1.7)))
+  Object.assign(other, w.at(offset(drop, 0, 0.4, -1.8)))
+  game.command(p.id, { type: 'take', item: 'carbine', id: drop.id })
+  assert.equal(p.bag.carbine, undefined)
+  const next = new Game(w, false, JSON.parse(JSON.stringify(game.save())))
+  const a = next.join('one', 'Marta'),
+    b = next.join('two', 'Elias')
+  for (let i = 0; i < 24 * 30; i++) next.tick()
+  assert.equal(findTarget(w, next.view(a.id))?.label, 'Relief supplies')
+  for (const survivor of [a, b])
+    next.command(survivor.id, { type: 'take', item: 'carbine', id: drop.id })
+  assert.equal(a.bag.carbine, 1)
+  assert.equal(b.bag.carbine, undefined)
+  next.command(b.id, { type: 'take', item: 'nato', id: drop.id })
+  assert.equal(b.bag.nato, 60)
+  assert.equal(next.caches.filter((c) => c.model === 'airdrop').length, 1)
+})

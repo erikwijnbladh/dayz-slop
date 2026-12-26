@@ -1857,3 +1857,69 @@ kbd {
     font-size: 16px;
   }
 }
+
+#transmission {
+  position: absolute;
+  left: var(--gap);
+  top: calc(var(--gap) + 60px);
+  background: linear-gradient(90deg, #121913dc, #141a16ba);
+  color: var(--bright);
+  font-size: 11px;
+  --bar: currentColor;
+}
+#transmission-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+}
+#transmission-status svg {
+  width: 17px;
+  height: 17px;
+}
+#transmission-status span {
+  font: 600 16px/1 var(--cond);
+  color: var(--white);
+}
+#transmission-status b {
+  font-weight: 500;
+  color: #b7c1b6;
+}
+#transmission-status strong {
+  font-weight: 500;
+  font-size: 13px;
+}
+#transmission.warn {
+  color: #ff735d;
+}
+#transmission i {
+  display: block;
+  height: 2px;
+  background: var(--bar);
+  transform-origin: 0 50%;
+}
+@media (max-width: 780px), (max-height: 550px) {
+  #transmission {
+    top: calc(var(--gap) + 45px);
+  }
+  #transmission-status {
+    padding: 5px 7px;
+    gap: 6px;
+  }
+  #transmission-status span,
+  #transmission-status strong {
+    font-size: 12px;
+  }
+  #transmission-status svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+@media (max-width: 670px) and (min-height: 501px) {
+  #transmission {
+    top: 166px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+}

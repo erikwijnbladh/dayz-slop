@@ -46,6 +46,7 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
     best = { key, label, action, pos, distance: d }
   }
   for (const cache of v.caches) {
+    if (cache.lands && cache.lands > v.time) continue
     const c = cache.model === 'static' ? w.crates[cache.id] : null
     if (c?.model === 'wreck') {
       const point = offset(
@@ -131,7 +132,12 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
 }
 export function objective(view: View) {
   const { signal, player } = view
-  if (signal.online) return 'Radio online · Free roam'
+  if (signal.online) {
+    const drop = view.caches.find((c) => c.model === 'airdrop')
+    if (drop?.lands && drop.lands > view.time)
+      return 'Supply drop · ' + Math.ceil(drop.lands - view.time) + 's'
+    return drop ? 'Relief supplies at Skarn Relay' : 'Radio online · Free roam'
+  }
   if (signal.end) return 'Defend the relay · ' + Math.ceil(signal.end - view.time) + 's'
   if (!signal.cell && !player.bag.cell) return 'Find the battery at Havn Pier'
   if (!signal.coil && !player.bag.coil) return 'Find the coil at Fort Kald'

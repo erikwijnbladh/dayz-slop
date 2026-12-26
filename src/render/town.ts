@@ -3,6 +3,7 @@ import { flatten, HALF, labelPlane, Model, PI } from './geometry.ts'
 import type { Materials, XYZ } from './geometry.ts'
 import { building, carModel, container, doorModel, signage } from './structures.ts'
 import { mast, relay } from '../sim/world.ts'
+import { Relief } from './relief.ts'
 import { harbour, fishingBoat } from './harbour.ts'
 import type { World } from '../sim/world.ts'
 import { dist2, mix, offset, random } from '../sim/math.ts'
@@ -118,9 +119,18 @@ export class Town {
   bag: T.Group
   flame: T.Group
   boat: T.Group
+  relief: Relief
+  indicators: T.Mesh<T.BoxGeometry, T.MeshBasicMaterial>[] = []
   constructor(scene: T.Scene, m: Materials, w: World) {
     this.scene = scene
     this.world = w
+    this.relief = new Relief(scene, m)
+    for (let k = 0; k < 3; k++) {
+      const light = new T.Mesh(new T.BoxGeometry(0.27, 0.094, 0.035), new T.MeshBasicMaterial())
+      light.position.set(relay.x - 0.35 + k * 0.35, w.ground(relay.x, relay.z) + 1.55, relay.z + 0.612)
+      scene.add(light)
+      this.indicators.push(light)
+    }
     const pieces = new Map<string, { center: Point; objects: T.Group[] }>()
     const add = (o: T.Group, p: Point) => {
       const x = Math.floor(p.x / 48) * 48 + 24,
@@ -303,6 +313,14 @@ export class Town {
   }
   update(view: View, dt: number, m: Materials, far: number) {
     const p = view.player
+    this.relief.update(view)
+    const lamps = [view.signal.cell, view.signal.coil, view.signal.online]
+    this.indicators.forEach((lamp, k) => {
+      lamp.visible = dist2(p, relay) < 53 ** 2
+      lamp.material.color.set(
+        lamps[k] ? 0x9efd77 : k === 2 && view.signal.end && view.time % 0.8 < 0.52 ? 0xff8e45 : 0x482519,
+      )
+    })
     for (const b of this.blocks)
       b.group.visible = dist2(p, b.anchor) < Math.min(b.distance, far + 36) ** 2
     if (this.boat.visible) {
@@ -338,7 +356,7 @@ export class Town {
     }
     const keep = new Set<number>()
     for (const obj of [...view.caches, ...view.fires]) {
-      if ('model' in obj && obj.model === 'static') continue
+      if ('model' in obj && (obj.model === 'static' || obj.model === 'airdrop')) continue
       keep.add(obj.id)
       if (!this.dynamic.has(obj.id)) {
         const node = 'model' in obj ? this.bag.clone() : this.flame.clone()
