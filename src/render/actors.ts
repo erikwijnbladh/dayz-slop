@@ -3,7 +3,7 @@ import { Model, HALF, PI, paintSurface } from './geometry.ts'
 import type { Materials } from './geometry.ts'
 import { weapon } from './arms.ts'
 import { Distant } from './distant.ts'
-import { clamp, deltaAngle, dist2 } from '../sim/math.ts'
+import { bearing, clamp, deltaAngle, dist2 } from '../sim/math.ts'
 import { armbands, isArmband } from '../sim/state.ts'
 import type { Animal, Survivor, View, Peer, Player } from '../sim/state.ts'
 import type { Weapon } from '../sim/items.ts'
@@ -349,12 +349,16 @@ export class Actors {
     const dead = e.hp <= 0
     const crouch = !infected && e.stance === 'crouch',
       prone = !infected && e.stance === 'prone'
-    const factor = 1 - Math.exp(-dt * 22)
+    // A respawn or another saved session can reuse a rig across the island.
+    const warp = dist2(r.group.position, e) > 5 ** 2
+    const factor = warp ? 1 : 1 - Math.exp(-dt * 22)
     const run = clamp(speed / 4.5),
       stride = clamp(speed / 1.35)
     r.phase += dt * (2.45 + 7 * run) * stride
     r.group.position.lerp(new T.Vector3(e.x, e.y, e.z), factor)
-    r.group.rotation.y += deltaAngle(r.group.rotation.y, -e.yaw) * factor
+    const fishing = !infected && e.cast
+    const facing = fishing ? bearing(e, fishing) : e.yaw
+    r.group.rotation.y += deltaAngle(r.group.rotation.y, -facing) * factor
     r.timeDead = dead ? Math.min(r.timeDead + dt, 0.56) : 0
     const fall = clamp(r.timeDead * 2)
     const base = infected && e.kind === 'deer' ? r.deer!.root : r.body!.root
@@ -375,7 +379,9 @@ export class Actors {
         ? 0.115
         : prone
           ? 0.43 + e.pitch * 0.24
-          : -0.065 + e.pitch * 0.45
+          : fishing
+            ? -0.06
+            : -0.065 + e.pitch * 0.45
     body.rotation.z = infected ? Math.cos(r.phase) * 0.046 + 0.041 : 0
     body.position.y =
       (prone ? 0.04 : dead ? 0.22 : crouch ? 0.633 : 0.888) +
@@ -405,14 +411,17 @@ export class Actors {
         arm.root.rotation.x = 0.24 + 0.91 * run + 0.21 * side - angle * 0.49 + strike * 0.91
         arm.joint.rotation.x = 0.31 + 0.23 * Math.sin(time * 2.7 + side)
       } else {
-        const armed = e.gun !== 'hands'
+        const armed = fishing || e.gun !== 'hands'
         arm.joint.rotation.z = 0
         arm.root.rotation.x = armed ? (i ? 0.52 : 0.89) : 0.22 - angle * 0.5
         arm.root.rotation.z = armed ? side * 0.18 : side * 0.09
         arm.root.rotation.y = armed ? (i ? 0.21 : -0.53) : 0
         arm.joint.rotation.x = armed ? (i ? 1.75 : 1.04) : 0.34
         if (armed && !isGun(e.gun)) arm.root.rotation.x += e.attack * 0.91
-        if (swim) {
+        if (fishing) {
+          arm.root.rotation.set(i ? 0.47 : 0.94, i ? 0.18 : -0.56, 0)
+          arm.joint.rotation.set(i ? 1.73 : 0.96, 0, 0)
+        } else if (swim) {
           arm.root.rotation.set(1.38 + Math.sin(phase) * 1.6, 0.086, side * 0.77)
           arm.joint.rotation.x = 0.63 + Math.sin(phase) * 0.22
           leg.root.rotation.x = 0.11 + Math.sin(phase) * 0.31
@@ -425,7 +434,7 @@ export class Actors {
     }
     if (!infected) {
       outfit(r.body!, e)
-      mount.visible = !swim && !dead
+      mount.visible = !swim && !dead && !fishing
       if (r.gun !== e.gun) {
         r.gun = e.gun
         mount.clear()

@@ -66,7 +66,35 @@ export const items = {
     'Rifle ammunition for the AR-16. Press R to reload.',
     'Reload',
   ),
-  water: item('Drinking water', 0.55, 'Provision', 'Sealed bottle. Restores 46 hydration.', 'Drink'),
+  water: item(
+    'Drinking water',
+    0.55,
+    'Provision',
+    'Restores 46 hydration. Keep the empty bottle for the next water pump.',
+    'Drink',
+  ),
+  empty: item(
+    'Empty bottle',
+    0.05,
+    'Provision',
+    'Fill with drinking water at a hand pump. Salt water is unsafe.',
+    'Refill',
+  ),
+  rod: item(
+    'Fishing rod',
+    0.52,
+    'Material',
+    'Stand at the shore or pier and face open water. Cast with E, then press E when the float dips.',
+    'Cast',
+  ),
+  catch: item('Fresh mackerel', 0.39, 'Provision', 'Grill the fish beside a campfire.', 'Cook'),
+  fish: item(
+    'Grilled mackerel',
+    0.34,
+    'Provision',
+    'A hot fish supper. Restores 46 energy and 12 warmth.',
+    'Eat',
+  ),
   beans: item(
     'Baked beans',
     0.42,
@@ -225,7 +253,8 @@ export function change(bag: Bag, key: Item, n: number) {
   return true
 }
 export function fits(bag: Bag, k: Item, n: number) {
-  const singleton = items[k].group === 'Equipment' || isWeapon(k) || items[k].group === 'Signal'
+  const singleton =
+    k === 'rod' || items[k].group === 'Equipment' || isWeapon(k) || items[k].group === 'Signal'
   if (singleton && bag[k]) return 0
   return Math.max(
     0,
@@ -264,6 +293,7 @@ export function contents(type: Loot, rng: () => number): Bag {
       chance(0.55, 'scope')
       break
     case 'lodge':
+      add('rod')
       add('rifle')
       add('rounds', 7)
       chance(0.61, 'scope')

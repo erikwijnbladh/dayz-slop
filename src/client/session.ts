@@ -59,6 +59,8 @@ export class Solo implements Session {
       command.type === 'take' ||
       command.type === 'store' ||
       command.type === 'buildStash' ||
+      command.type === 'buildRod' ||
+      command.type === 'interact' ||
       command.type === 'dismantle' ||
       command.type === 'drop' ||
       command.type === 'use'

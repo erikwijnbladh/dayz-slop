@@ -1,4 +1,4 @@
-import type { View } from './state.ts'
+import type { View, Player, Car } from './state.ts'
 import { eyePosition } from './state.ts'
 import { bearing, clamp, deltaAngle, distance, offset } from './math.ts'
 import type { Vec, Point } from './math.ts'
@@ -12,10 +12,29 @@ export interface Interaction {
   pos: Vec
   distance: number
 }
+// Require a clear cast over real water. The same check drives the prompt and
+// the authoritative interaction for the server and solo world.
+export function castPoint(w: World, p: Player, open: boolean[], cars: Car[]) {
+  if (!p.bag.rod || p.car >= 0 || p.swimming || p.jump || p.stance === 'prone' || p.indoors || p.y > 3.7)
+    return
+  const point = offset(p, p.yaw, 0, 13)
+  if (w.ground(point.x, point.z) > -0.46) return
+  const float = { ...point, y: 0.1 }
+  if (!w.clear(eyePosition(p), float, open, cars)) return
+  return float
+}
 export function findTarget(w: World, v: View, requested?: string): Interaction | null {
   const p = v.player
   if (p.car >= 0)
     return { key: 'exit', label: 'Utility truck', action: 'Exit vehicle', pos: p, distance: 0 }
+  if (p.cast)
+    return {
+      key: 'fish',
+      label: v.time >= p.cast.bite ? 'Fish on the line' : 'Watch the float',
+      action: v.time >= p.cast.bite ? 'Reel in' : 'Cancel cast',
+      pos: { x: p.cast.x, y: 0, z: p.cast.z },
+      distance: distance(p, p.cast),
+    }
   const eye = eyePosition(p)
   let score = Infinity,
     best: Interaction | null = null
@@ -126,7 +145,7 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
     )
   }
   for (let i = 0; i < w.wells.length; i++)
-    test('well:' + i, w.wells[i], 1.14, 2.5, 'Water pump', 'Drink')
+    test('well:' + i, w.wells[i], 1.14, 2.5, 'Water pump', p.bag.empty ? 'Drink & refill' : 'Drink')
   for (const car of v.cars)
     test(
       'truck:' + car.id,
@@ -147,7 +166,14 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
       0.2,
     )
   for (const f of v.fires)
-    test('fire:' + f.id, f, 0.55, 2.7, 'Campfire', p.bag.raw ? 'Cook venison' : 'Warm hands')
+    test(
+      'fire:' + f.id,
+      f,
+      0.55,
+      2.7,
+      'Campfire',
+      p.bag.raw ? 'Cook venison' : p.bag.catch ? 'Grill mackerel' : 'Warm hands',
+    )
   test(
     'relay',
     relay,
@@ -168,6 +194,11 @@ export function findTarget(w: World, v: View, requested?: string): Interaction |
     w.trunks.query(p.x - 2.6, p.z - 2.6, p.x + 2.6, p.z + 2.6, (t) => {
       test('tree', t, 1, 2.5, 'Spruce', 'Chop wood', 1.25)
     })
+  }
+  if (requested === 'fish' || !best) {
+    const pos = castPoint(w, p, v.open, v.cars)
+    if (pos)
+      return { key: 'fish', label: 'Fishing rod', action: 'Cast line', pos, distance: distance(p, pos) }
   }
   return best
 }
@@ -193,7 +224,7 @@ export function contextualHint(view: View) {
   if (p.thirst < 19) return 'Dehydrated · Find a water pump'
   if (p.hunger < 19) return 'Starving · Eat food'
   if (p.swimming) return 'Cold water · Get to shore'
-  if (p.car < 0 && isGun(p.gun) && !p.loaded[p.gun] && !p.reloading)
+  if (!p.cast && p.car < 0 && isGun(p.gun) && !p.loaded[p.gun] && !p.reloading)
     return 'Empty magazine · R to reload'
   return ''
 }

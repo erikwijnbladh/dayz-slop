@@ -239,7 +239,7 @@ export function guide() {
     `
     <div class="guide-lead">
       <h3>Survive the coast</h3>
-      <p>Search the bag and red sedan on the road into Brannvik. Loot the market on the left and clinic on the right. Water pumps refill your hydration.</p>
+      <p>Search the bag and red sedan on the road into Brannvik. Loot the market on the left and clinic on the right. Drink at a water pump to refill your empty bottles.</p>
     </div>
     <div class="control-grid">${controlGroups
       .map(
@@ -256,6 +256,8 @@ export function guide() {
       <p>Green utility trucks seat two. A second survivor can ride along when stopped. Press E near one, use W and S for throttle and braking, A and D to steer. V changes the cab view and F toggles the headlights. Slow down before exiting. Use a fuel can from your pack beside the truck.</p>
       <h4>Fieldcraft</h4>
       <p>With an axe equipped, press E at a tree for logs. Combine two logs and matches outside for a fire. Cook raw venison nearby. A knife and two pieces of cloth make a bandage. Build a 35 kg stash with three logs and one cloth. It survives death and anyone can open it.</p>
+      <h4>Shore fishing</h4>
+      <p>Find a fishing rod at a lodge or craft one with a log and a piece of cloth. Stand at the water’s edge facing the sea. Press E to cast, wait for the float to dip and press E again to reel in. Moving breaks the cast. Grill mackerel by a fire.</p>
       <h4>The last relay · Optional</h4>
       <p>Survive for as long as you can. For extra supplies, find the battery in the port warehouse and the tuning coil in the fort barracks. Install both at Skarn. Stay on foot within 45 m for 45 seconds. Watch for a parachute above the drop zone. Anyone can loot the relief supplies.</p>
       <h4>Saving</h4>

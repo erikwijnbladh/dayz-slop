@@ -15,6 +15,10 @@ const symbols: Partial<Record<Item, Icon>> = {
   peach: 'Apple',
   bar: 'Cookie',
   water: 'Milk',
+  empty: 'Milk',
+  rod: 'Spool',
+  catch: 'Fish',
+  fish: 'Fish',
   beans: 'Utensils',
   coat: 'Shirt',
   pack: 'Backpack',
@@ -154,7 +158,8 @@ export class Inventory {
       ['Bandage', '2 cloth + knife', 'make-cloth', (p.bag.cloth ?? 0) >= 2 && p.bag.knife],
       ['Campfire', '2 logs + matches', 'make-fire', (p.bag.wood ?? 0) >= 2 && p.bag.matches],
       ['Wooden stash', '3 logs + 1 cloth', 'make-stash', (p.bag.wood ?? 0) >= 3 && p.bag.cloth],
-      ['Cook venison', 'Raw meat + fire', 'make-meat', p.bag.raw && nearFire],
+      ['Fishing rod', '1 log + 1 cloth', 'make-rod', p.bag.wood && p.bag.cloth && !p.bag.rod],
+      ['Cook food', 'Venison or fish + fire', 'make-meat', (p.bag.raw || p.bag.catch) && nearFire],
     ] as const
     frame(
       stash ? 'Stash' : c ? 'Search' : 'Inventory',

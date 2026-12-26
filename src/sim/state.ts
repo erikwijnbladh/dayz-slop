@@ -10,6 +10,7 @@ export const RELAY_SECONDS = 45
 export const RELAY_RADIUS = 45
 export const FLIGHT_SECONDS = 22
 export const STASH_LIMIT = 35
+export const HOOK_WINDOW = 3.7
 export const armbands = {
   Olive: '#76855a',
   Rust: '#e47830',
@@ -48,6 +49,7 @@ export type Command =
         | 'fire'
         | 'startFire'
         | 'wave'
+        | 'buildRod'
         | 'buildStash'
         | 'bandage'
         | 'exitCar'
@@ -59,12 +61,16 @@ export type Command =
   | { type: 'interact'; target: string }
   | { type: 'chat'; message: string }
 
+export interface Cast extends Point {
+  bite: number
+}
 export interface Survivor extends Vec {
   id: string
   name: string
   band?: Armband
   swimming: boolean
   waving?: number
+  cast?: Cast
   yaw: number
   pitch: number
   stance: Stance
@@ -161,6 +167,7 @@ export function publicPlayer({
   name,
   band,
   waving,
+  cast,
   swimming,
   bleed,
   bag,
@@ -184,6 +191,7 @@ export function publicPlayer({
     name,
     band,
     waving,
+    cast,
     swimming,
     vest: !!bag.armor,
     pack: !!bag.pack,

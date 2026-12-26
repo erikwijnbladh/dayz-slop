@@ -1065,7 +1065,8 @@ kbd {
   gap: 4px;
 }
 .recipes .item {
-  min-height: 54px;
+  min-height: 45px;
+  padding-block: 4px;
 }
 .detail {
   margin-top: 16px;

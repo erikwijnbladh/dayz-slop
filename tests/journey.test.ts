@@ -6,16 +6,16 @@ import type { Point } from '../src/sim/math.ts'
 import { Game } from '../src/sim/game.ts'
 import { World, relay, dropZone } from '../src/sim/world.ts'
 import { distance, bearing } from '../src/sim/math.ts'
-import { eyePosition } from '../src/sim/state.ts'
+import { climate, eyePosition } from '../src/sim/state.ts'
 import { findTarget } from '../src/sim/interact.ts'
 import { isGun, guns } from '../src/sim/items.ts'
 
-// This route exercises the real 30 Hz world from spawn to the relief crate.
-// It knows where to look and aims accurately. It does not move the character
+// These routes exercise the real 30 Hz world from spawn using known paths.
+// The script aims accurately and knows the map. It never moves the character
 // directly, grant items, reset vitals, change the clock or remove threats.
-test('walk from the coast to both components, defend Skarn and loot the relief drop', () => {
+function survivor(hardcore: boolean) {
   const w = new World()
-  const g = new Game(w, false, undefined, 974)
+  const g = new Game(w, hardcore, undefined, 974)
   const p = g.join('solo', 'Scout'),
     input = g.inputs.get(p.id)!
   let run = 0
@@ -34,8 +34,8 @@ test('walk from the coast to both components, defend Skarn and loot the relief d
     if (p.hp < 64 && p.bag.medkit) use('medkit')
     if (p.blood < 52 && p.bag.saline) use('saline')
     if (p.thirst < 52 && p.bag.water) use('water')
-    if (p.hunger < 54)
-      for (const food of ['beans', 'bar', 'peach'] as const)
+    if (p.hunger < (hardcore ? 50 : 54))
+      for (const food of ['fish', 'beans', 'bar', 'peach'] as const)
         if (p.bag[food]) {
           use(food)
           break
@@ -113,6 +113,14 @@ test('walk from the coast to both components, defend Skarn and loot the relief d
   function path(data: [number, number][]) {
     for (const [x, z] of data) walk(x, z)
   }
+  const stop = (seconds: number) => {
+    for (let i = 0; i < 30 * seconds; i++) tick()
+  }
+  return { w, g, p, input, look, interact, tick, walk, take, door, path, equip, command, use, stop }
+}
+
+test('walk from the coast to both components, defend Skarn and loot the relief drop', () => {
+  const { g, p, look, interact, tick, walk, take, door, path, equip, command } = survivor(false)
   // Collect food and an axe near Brannvik. Follow the road east.
   walk(0, 529)
   take(119)
@@ -208,4 +216,104 @@ test('walk from the coast to both components, defend Skarn and loot the relief d
   assert.ok(p.hp > 0 && p.kills >= 8)
   assert.ok(p.walked > 2000)
   assert.ok(g.signal.cell && g.signal.coil && !p.bag.cell && !p.bag.coil)
+})
+
+test('survive an entire day from an unarmed start without activating the relay', () => {
+  const { w, g, p, input, look, interact, tick, walk, take, door, path, equip, command, use, stop } =
+    survivor(true)
+  assert.equal(p.gun, 'hands')
+  walk(0, 529)
+  take(119)
+  walk(0, 525)
+  take(105)
+  equip('axe')
+  path([
+    [0, 487],
+    [-7.6, 487],
+  ])
+  door(0)
+  path([
+    [-11, 487],
+    [-11, 489.2],
+  ])
+  take(0)
+  path([
+    [-11, 487],
+    [-7.8, 487],
+    [0, 487],
+    [0, 475],
+    [-5.35, 475],
+  ])
+  look(w.wells[0])
+  interact('well:0')
+  path([
+    [0, 475],
+    [0, 526],
+    [8.65, 531.6],
+  ])
+  stop(2)
+  for (let i = 0; i < 3; i++) {
+    look({ x: 10, z: 532 })
+    interact('tree')
+    stop(1.13)
+  }
+  command({ type: 'buildRod' })
+  assert.ok(p.bag.rod && p.bag.matches && p.bag.wood === 2)
+  // Follow the southern road and aim the rod out to sea.
+  path([
+    [0, 532],
+    [0, 588],
+    [-12, 645],
+    [-12, 659],
+    [-6, 671],
+    [0, 683],
+    [0, 698],
+  ])
+  stop(1)
+  for (let i = 0; i < 5; i++) {
+    input.yaw = Math.PI
+    interact('fish')
+    if (!p.cast) throw Error('cast')
+    while (g.time < p.cast.bite + 0.35) tick()
+    interact('fish')
+  }
+  assert.equal(p.bag.catch, 5)
+  walk(0, 690)
+  stop(1)
+  input.yaw = 0
+  command({ type: 'startFire' })
+  assert.ok(g.fires[0])
+  for (let i = 0; i < 5; i++) use('catch')
+  assert.equal(p.bag.fish, 5)
+  // Stay at the beach, then retrace the route to refill at the same hand pump.
+  stop(1150)
+  assert.ok(p.bag.empty)
+  path([
+    [0, 683],
+    [-6, 671],
+    [-12, 659],
+    [-12, 645],
+    [0, 588],
+    [0, 532],
+    [0, 475],
+    [-5.35, 475],
+  ])
+  look(w.wells[0])
+  interact('well:0')
+  assert.equal(p.bag.water, 3)
+  path([
+    [0, 475],
+    [0, 487],
+    [-11, 487],
+  ])
+  look(w.doors[0])
+  interact('door:0')
+  assert.ok(p.indoors && !g.open[0])
+  // Close the shop behind us and shelter there until the next morning.
+  stop(1710)
+  assert.ok(p.hp > 0 && p.walked > 600 && p.age > 2880)
+  assert.ok(p.thirst > 0 && p.hunger > 0 && p.heat > 0)
+  assert.equal(p.bag.fish, undefined)
+  assert.equal(climate(g.time).day, 2)
+  assert.deepEqual(g.signal, { cell: false, coil: false, end: 0, online: false })
 })

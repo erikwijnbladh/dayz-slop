@@ -209,7 +209,8 @@ export class Hud {
         ? icon('Users') + ' ' + view.onlineCount + ' &nbsp; ' + key('Enter') + ' Chat'
         : '',
     )
-    $('#reticle').hidden = driving || scope || !prefs.reticle || (p.aim && isGun(gun)) || p.swimming
+    $('#reticle').hidden =
+      !!p.cast || driving || scope || !prefs.reticle || (p.aim && isGun(gun)) || p.swimming
     $('#reticle').style.setProperty('--spread', 6 + Math.min(p.moving, 7) * 1.2 + p.attack * 14 + 'px')
     $('#hit').hidden = this.hitTime < now
     $('#hurt').hidden = this.hurtTime < now
@@ -243,7 +244,9 @@ export class Hud {
     }
     $('#stamina b').style.width = p.stamina + '%'
     $('#stamina').className = p.exhausted ? 'tired' : ''
-    if (driving) {
+    if (p.cast) {
+      this.set('weapon', '<div class="gun-name">' + icon('Fish') + ' Shore fishing</div>')
+    } else if (driving) {
       const car = view.cars[p.car]
       this.set(
         'weapon',
@@ -273,7 +276,7 @@ export class Hud {
     )
     this.set(
       'controls',
-      !prefs.prompts || prefs.touch || p.aim
+      !prefs.prompts || prefs.touch || p.aim || !!p.cast
         ? ''
         : rider
           ? `<span>Passenger seat</span><span>${key('V')} Camera</span>`

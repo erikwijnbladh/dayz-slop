@@ -64,6 +64,7 @@ export function parsePacket(raw: string): ClientPacket | null {
       const c = packet.command
       if (!c || typeof c !== 'object') return null
       switch (c.type) {
+        case 'buildRod':
         case 'wave':
         case 'exitCar':
         case 'fire':

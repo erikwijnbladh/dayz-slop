@@ -4,6 +4,7 @@ import { Coast } from './land.ts'
 import { Effects } from './effects.ts'
 import { FirstPerson } from './arms.ts'
 import { Actors } from './actors.ts'
+import { Fishing } from './fishing.ts'
 import { Town } from './town.ts'
 import { Forest } from './forest.ts'
 import type { World } from '../sim/world.ts'
@@ -33,6 +34,7 @@ export class Renderer {
   coast!: Coast
   forest!: Forest
   town!: Town
+  fishing!: Fishing
   actors!: Actors
   hands!: FirstPerson
   world: World
@@ -100,6 +102,7 @@ export class Renderer {
     this.forest = new Forest(this.scene, this.mats, this.world, this.software)
     await yieldFrame(0.78)
     this.town = new Town(this.scene, this.mats, this.world)
+    this.fishing = new Fishing(this.scene, this.mats)
     await yieldFrame(0.92)
     this.hands = new FirstPerson(this.mats)
     this.actors = new Actors(this.scene, this.mats)
@@ -136,7 +139,7 @@ export class Renderer {
       light = climate(v.time)
     const car = p.car >= 0 ? v.cars[p.car] : null
     const cab = !!car && this.inside
-    let third = car ? !cab : (cfg.third && !p.aim) || p.hp <= 0 || !!p.waving
+    let third = car ? !cab : (cfg.third && !p.aim) || p.hp <= 0 || !!p.waving || !!p.cast
     const lean = this.software && cfg.quality !== 'high'
     const far = cfg.quality === 'low' ? 164 : cfg.quality === 'medium' ? (lean ? 202 : 253) : 325
     this.town.update(v, dt, this.mats, far, cab)
@@ -216,9 +219,10 @@ export class Renderer {
     this.coast.update(cam, this.fog, v.time, day, light.rain, far, lean)
     this.forest.update(cam, far, cfg.quality, day)
     this.actors.update(v, third, dt, cam, lean)
+    this.fishing.update(v)
     this.effects.update(v, dt, day)
     this.webgl.render(this.scene, this.camera)
-    if (!third && !p.swimming && !car)
+    if (!third && !p.swimming && !car && !p.cast)
       this.hands.render(this.webgl, v, this.aim, this.step, this.bob, day, cfg.motion, dt)
     else this.hands.reset()
   }

@@ -5,6 +5,7 @@ import { World, relay, dropZone } from './world.ts'
 import { spawn } from './terrain.ts'
 import {
   change,
+  capacity,
   contents,
   fits,
   guns,
@@ -29,6 +30,7 @@ import {
   RELAY_RADIUS,
   FLIGHT_SECONDS,
   STASH_LIMIT,
+  HOOK_WINDOW,
 } from './state.ts'
 import type {
   Animal,
@@ -49,7 +51,7 @@ import { creature, populate, sound, updateMob, separate } from './ai.ts'
 import type { Brain } from './ai.ts'
 import { blockedByTruck, inTruck } from './vehicles.ts'
 import { drive, exitSpot, movePlayer } from './movement.ts'
-import { findTarget } from './interact.ts'
+import { findTarget, castPoint } from './interact.ts'
 
 export class Game {
   world: World
@@ -159,6 +161,7 @@ export class Game {
       p.moving = 0
       p.aim = false
       p.waving = 0
+      delete p.cast
     }
     this.inputs.delete(id)
   }
@@ -226,6 +229,7 @@ export class Game {
     p.reloading = 0
     p.attack = 0
     p.waving = 0
+    delete p.cast
     p.swimming = false
     p.light = false
     p.aim = false
@@ -241,6 +245,7 @@ export class Game {
     const amount = p.bag.armor && !head ? damage * 0.65 : damage
     p.hp = clamp(p.hp - amount, 0, 100)
     p.lastHit = this.time
+    delete p.cast
     p.reloading = 0
     p.blood = Math.max(0, p.blood - amount * 0.34)
     if (bleed) p.bleed = Math.min(3, p.bleed + 1)
@@ -276,6 +281,7 @@ export class Game {
   private shoot(p: Player) {
     if (p.attack > 0 || p.reloading || p.car >= 0 || p.swimming || p.hp <= 0) return
     p.waving = 0
+    delete p.cast
     const gun = p.gun,
       gunShot = isGun(gun)
     const w = gunShot ? guns[gun] : null
@@ -340,6 +346,7 @@ export class Game {
   }
   private equip(p: Player, weapon: Weapon) {
     if (!isWeapon(weapon) || (weapon !== 'hands' && !p.bag[weapon])) return
+    delete p.cast
     if (p.gun !== weapon) {
       p.reloading = 0
       p.attack = Math.max(0.31, p.attack)
@@ -356,6 +363,7 @@ export class Game {
       this.notice(p, 'No ' + items[w.ammo].name.toLowerCase())
       return
     }
+    delete p.cast
     p.reloading = w.reload
     this.emit({ kind: 'reload', x: p.x, z: p.z, actor: p.id })
   }
@@ -451,6 +459,7 @@ export class Game {
     // destination is confirmed and the entire selection fits.
     if (stash && weight(stash.bag) + weight(bag) > STASH_LIMIT + 0.0001)
       return this.notice(p, 'Stash full')
+    if (key === 'rod') delete p.cast
     if (key === p.gun) this.equip(p, 'hands')
     if (isWeapon(key) && isGun(key)) p.loaded[key] = 0
     change(p.bag, key, -amount)
@@ -465,6 +474,55 @@ export class Game {
     this.notice(p, 'Dropped ' + items[key].name)
   }
 
+  private drinkAtPump(p: Player) {
+    p.thirst = 100
+    const bottles = p.bag.empty ?? 0
+    const canFill = Math.min(
+      bottles,
+      Math.max(
+        0,
+        Math.floor((capacity(p.bag) - weight(p.bag) + 1e-5) / (items.water.weight - items.empty.weight)),
+      ),
+    )
+    if (canFill) {
+      change(p.bag, 'empty', -canFill)
+      change(p.bag, 'water', canFill)
+    }
+    const note = canFill
+      ? 'Filled ' + canFill + (canFill === 1 ? ' bottle' : ' bottles')
+      : bottles
+        ? 'Pack too heavy to refill'
+        : 'Hydration restored'
+    this.notice(p, 'Clean water · ' + note, 'drink')
+  }
+  private buildRod(p: Player) {
+    if (p.bag.rod) return this.notice(p, 'Already carrying a rod')
+    if (!p.bag.wood || !p.bag.cloth) return this.notice(p, 'Requires one log and one cloth')
+    change(p.bag, 'wood', -1)
+    change(p.bag, 'cloth', -1)
+    change(p.bag, 'rod', 1)
+    this.notice(p, 'Rod ready · Face the open sea to cast', 'pickup')
+  }
+  private fish(p: Player) {
+    const active = p.cast
+    if (active) {
+      delete p.cast
+      if (this.time < active.bite) return this.notice(p, 'Line reeled in')
+      if (this.time > active.bite + HOOK_WINDOW || !p.bag.rod) return this.notice(p, 'The fish got away')
+      if (!fits(p.bag, 'catch', 1)) return this.notice(p, 'Pack full · Fish released')
+      change(p.bag, 'catch', 1)
+      this.notice(p, 'Mackerel caught · Grill at a campfire', 'pickup')
+      return
+    }
+    const dest = castPoint(this.world, p, this.open, this.cars)
+    if (!dest) return this.notice(p, 'Face open water from the shore or pier')
+    if (p.attack || p.reloading || p.aim || p.moving > 0.3 || p.waving)
+      return this.notice(p, 'Stand still and lower your weapon')
+    if (!fits(p.bag, 'catch', 1)) return this.notice(p, 'Make room in your pack')
+    p.cast = { x: dest.x, z: dest.z, bite: this.time + 5 + this.rng() * 6 }
+    this.emit({ kind: 'impact', x: dest.x, z: dest.z, point: dest, surface: 'water' })
+    this.notice(p, 'Wait for a bite · Moving cancels the cast')
+  }
   private treat(p: Player, key: 'bandage' | 'medkit') {
     p.bleed = 0
     p.hp = Math.min(100, p.hp + (key === 'bandage' ? 8 : 45))
@@ -477,7 +535,19 @@ export class Game {
     const boost = (stat: 'hunger' | 'thirst' | 'hp' | 'blood' | 'heat', amount: number) =>
       (p[stat] = clamp(p[stat] + amount, 0, 100))
     switch (key) {
+      case 'empty': {
+        const well = this.world.wells.findIndex((o) => distance(o, p) <= 2.5)
+        if (well < 0 || p.car >= 0) return this.notice(p, 'Move closer to a water pump')
+        return this.activate(p, 'well:' + well)
+      }
+      case 'rod':
+        return this.fish(p)
+      case 'fish':
+        boost('hunger', 46)
+        boost('heat', 12)
+        break
       case 'water':
+        change(p.bag, 'empty', 1)
         boost('thirst', 46)
         break
       case 'beans':
@@ -514,11 +584,13 @@ export class Game {
         change(p.bag, 'cloth', -2)
         change(p.bag, 'bandage', 1)
         return this.notice(p, 'Crafted a bandage', 'pickup')
+      case 'catch':
       case 'raw':
         if (!this.fires.some((f) => distance(f, p) < 3.1)) return this.notice(p, 'Move closer to a fire')
-        change(p.bag, 'raw', -1)
-        change(p.bag, 'steak', 1)
-        return this.notice(p, 'Grilled venison', 'pickup')
+        change(p.bag, key, -1)
+        const cooked = key === 'catch' ? 'fish' : 'steak'
+        change(p.bag, cooked, 1)
+        return this.notice(p, items[cooked].name, 'pickup')
       case 'wood':
       case 'matches':
         return this.startFire(p)
@@ -599,6 +671,7 @@ export class Game {
     if (findTarget(this.world, this.view(p.id), key)?.key !== key) return this.notice(p, 'Move closer')
     const [type, str] = key.split(':'),
       id = Number(str)
+    if (type === 'fish') return this.fish(p)
     if (type === 'aid') {
       // findTarget checks the recipient's current wound, range and line of sight.
       const patient = this.players.get(str)!
@@ -622,10 +695,10 @@ export class Game {
       this.emit({ kind: 'door', x: d.x, z: d.z, actor: p.id })
       sound(this.mobs, d, 6, this.time)
     } else if (type === 'well') {
-      p.thirst = 100
-      this.notice(p, 'Clean water · Hydration restored', 'drink')
+      this.drinkAtPump(p)
     } else if (type === 'fire') {
       if (p.bag.raw) this.use(p, 'raw')
+      else if (p.bag.catch) this.use(p, 'catch')
       else {
         p.heat = Math.min(100, p.heat + 14)
         this.notice(p, 'Warming up', 'light')
@@ -749,6 +822,7 @@ export class Game {
         this.reload(p)
         break
       case 'wave': {
+        if (p.cast) return
         if (
           p.car >= 0 ||
           p.swimming ||
@@ -777,6 +851,9 @@ export class Game {
         break
       case 'dismantle':
         this.dismantle(p, c.id)
+        break
+      case 'buildRod':
+        this.buildRod(p)
         break
       case 'buildStash':
         this.buildStash(p)
@@ -933,6 +1010,28 @@ export class Game {
       } else {
         movePlayer(this.world, p, input, dt, this.open, this.cars)
         if (input.fire && (p.gun === 'carbine' || !isGun(p.gun))) this.shoot(p)
+      }
+      if (p.cast) {
+        const { x, z, bite } = p.cast
+        if (
+          !p.bag.rod ||
+          p.car >= 0 ||
+          p.moving > 0.1 ||
+          p.swimming ||
+          p.jump ||
+          p.stance === 'prone' ||
+          input.aim ||
+          input.fire
+        ) {
+          delete p.cast
+          this.notice(p, 'Line reeled in')
+        } else if (this.time > bite + HOOK_WINDOW) {
+          delete p.cast
+          this.notice(p, 'The fish got away')
+        } else if (this.time >= bite && this.time - dt < bite) {
+          this.emit({ kind: 'impact', x, z, point: { x, y: 0.03, z }, surface: 'water' })
+          this.notice(p, 'Bite! Reel in now', 'light')
+        }
       }
       this.vitals(p, dt, rain, air)
       if (p.hp > 0) players.push(p)
