@@ -220,6 +220,7 @@ export class Input {
       pitch: this.pitch,
       stance: this.stance,
       aim: this.aiming,
+      third: prefs.third,
       forward: clamp(k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown') + this.stickY, -1, 1),
       side: clamp(k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') + this.stickX, -1, 1),
       sprint: !!(k('ShiftLeft') || k('ShiftRight') || this.stickY > 0.89),

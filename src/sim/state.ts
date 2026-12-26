@@ -16,6 +16,7 @@ export interface Control {
   pitch: number
   sprint: boolean
   aim: boolean
+  third?: boolean
   stance: Stance
   fire: boolean
 }

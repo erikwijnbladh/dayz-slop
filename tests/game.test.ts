@@ -398,3 +398,36 @@ test('pursuing infected can fan out from an overlapping spawn', () => {
   advance(3.2)
   for (const m of game.mobs) for (const n of game.mobs) if (m !== n) assert.ok(distance(m, n) > 0.39)
 })
+test('third person converges on a close target while the shooter stays on their side of cover', () => {
+  const { p, game, input } = setup()
+  Object.assign(p, w.at({ x: 0, z: 455 }), { safe: 0 })
+  const m = creature(w, 201, { x: 0.46, z: 449 }, game.rng)
+  game.mobs = [m]
+  input.third = true
+  input.pitch = -0.12
+  game.command(p.id, { type: 'fire' })
+  assert.equal(m.hp, 0)
+  assert.ok(game.events.find((e) => e.kind === 'shot')!.point!.x > 0.3)
+  // Place the player behind the opaque rear panel while the right shoulder
+  // has a clear line. A visible target is still sheltered from the muzzle.
+  const c = game.cars[0]
+  Object.assign(c, w.at({ x: -0.62, z: 452.4 }), { yaw: 0 })
+  p.attack = 0
+  game.mobs = [creature(w, 202, { x: 0.46, z: 449 }, game.rng)]
+  game.command(p.id, { type: 'fire' })
+  assert.equal(game.mobs[0].hp, 92)
+  assert.equal(game.events.at(-1)?.kind, 'impact')
+})
+test('shooting through a broadside deer neck hits the animal and yields raw meat', () => {
+  const { p, game, input } = setup()
+  Object.assign(p, w.at({ x: 0, z: 455 }))
+  const deer = creature(w, 333, { x: -0.67, z: 450 }, game.rng, 'deer')
+  deer.yaw = Math.PI / 2
+  game.mobs = [deer]
+  input.aim = true
+  input.pitch = Math.atan2(1.25 - 1.64, 5)
+  game.command(p.id, { type: 'fire' })
+  assert.equal(deer.hp, 0)
+  assert.equal(game.caches.find((c) => c.model === 'stag')?.bag.raw, 2)
+  assert.equal(p.kills, 0)
+})

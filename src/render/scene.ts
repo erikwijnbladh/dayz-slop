@@ -8,7 +8,8 @@ import { Forest } from './forest.ts'
 import type { World } from '../sim/world.ts'
 import type { View, Message } from '../sim/state.ts'
 import { climate, eyes } from '../sim/state.ts'
-import { dir, mix } from '../sim/math.ts'
+import { chaseCamera } from '../sim/aim.ts'
+import { mix } from '../sim/math.ts'
 
 export interface RenderConfig {
   quality: 'high' | 'medium' | 'low'
@@ -142,31 +143,13 @@ export class Renderer {
     let look = pitch + this.recoil + Math.sin(this.step) * 0.002 * this.bob * sway
     cam.position.set(p.x, p.y + this.height + (car ? 0.91 : bobY), p.z)
     if (third) {
-      const offset = car ? 6.7 : 3.1
       if (car) {
         yaw = car.yaw
         look = -0.226
       }
-      // Test the whole shoulder offset so the camera retracts at corners.
-      const behind = dir(yaw + Math.PI, -look + 0.103)
-      const side = car ? 0 : 0.49
-      const length = Math.hypot(offset, side)
-      const ray = {
-        x: (behind.x * offset + Math.cos(yaw) * side) / length,
-        y: (behind.y * offset) / length,
-        z: (behind.z * offset + Math.sin(yaw) * side) / length,
-      }
-      const reach = Math.max(0, world.ray(cam.position, ray, length, v.open) - 0.22)
-      if (!car && reach < 0.83 && p.hp > 0) third = false
-      else {
-        cam.position.x += ray.x * reach
-        cam.position.z += ray.z * reach
-        cam.position.y = Math.max(
-          0.2,
-          world.ground(cam.position.x, cam.position.z) + 0.23,
-          cam.position.y + ray.y * reach,
-        )
-      }
+      const lens = chaseCamera(world, cam.position, yaw, look, v.open, v.cars, !!car)
+      if (lens) cam.position.copy(lens)
+      else if (p.hp > 0) third = false
     }
     cam.rotation.set(look, -yaw, 0, 'YXZ')
     cam.fov = mix(cfg.fov, p.bag.scope && p.gun === 'rifle' ? 18 : cfg.fov * 0.69, this.aim)

@@ -1,4 +1,5 @@
-import { clamp, deltaAngle, dir, dist2, distance, bearing, offset, random, rayBox } from './math.ts'
+import { traceAttack } from './aim.ts'
+import { clamp, dist2, distance, offset, random } from './math.ts'
 import type { Point, Vec } from './math.ts'
 import { World, relay, dropZone } from './world.ts'
 import { spawn } from './terrain.ts'
@@ -289,58 +290,21 @@ export class Game {
       sound(this.mobs, p, 5, this.time)
     }
     p.safe = 0
-    const origin = eyePosition(p)
-    const direction = dir(p.yaw + (this.rng() - 0.5) * spread, p.pitch + (this.rng() - 0.5) * spread)
     const range = w?.range ?? hand!.reach
-    let best = this.world.ray(origin, direction, range, this.open, true, this.cars),
-      head = false
-    let hit: Mob | Player | undefined
-    const consider = (v: Mob | Player) => {
-      if (v.hp <= 0 || dist2(v, p) > (best + 1) ** 2) return
-      const deer = 'kind' in v && v.kind === 'deer'
-      const height =
-        'stance' in v
-          ? v.stance === 'prone'
-            ? 0.59
-            : v.stance === 'crouch'
-              ? 1.32
-              : 1.82
-          : deer
-            ? 1.4
-            : 1.78
-      if (!gunShot) {
-        const d = distance(v, p)
-        if (d > best || Math.abs(deltaAngle(p.yaw, bearing(p, v))) > 0.86 || Math.abs(p.y - v.y) > 1.56)
-          return
-        if (!this.world.clear(origin, { x: v.x, y: v.y + height * 0.68, z: v.z }, this.open, this.cars))
-          return
-        best = d
-        hit = v
-        return
-      }
-      const box = (r: number, y0: number, y1: number) =>
-        rayBox(
-          origin,
-          direction,
-          { x0: v.x - r, x1: v.x + r, y0: v.y + y0, y1: v.y + y1, z0: v.z - r, z1: v.z + r },
-          best,
-        )
-      const skull = box(0.177, height - 0.35, height + 0.04)
-      const body = box(deer ? 0.49 : 0.29, 0.02, height - 0.31)
-      const reach = Math.min(skull, body)
-      if (reach < best) {
-        best = reach
-        hit = v
-        head = skull <= body
-      }
-    }
-    for (const m of this.mobs) consider(m)
-    for (const id of this.inputs.keys()) if (id !== p.id) consider(this.players.get(id)!)
-    const point = {
-      x: origin.x + direction.x * best,
-      y: origin.y + direction.y * best,
-      z: origin.z + direction.z * best,
-    }
+    const targets: (Mob | Player)[] = [...this.mobs]
+    for (const id of this.inputs.keys()) if (id !== p.id) targets.push(this.players.get(id)!)
+    const { hit, point, head, best } = traceAttack(
+      this.world,
+      p,
+      targets,
+      this.open,
+      this.cars,
+      range,
+      gunShot,
+      this.inputs.get(p.id)?.third ?? false,
+      spread,
+      this.rng,
+    )
     this.emit({ kind: gunShot ? 'shot' : 'swing', x: p.x, z: p.z, actor: p.id, weapon: gun, point })
     if (hit) {
       const damage = (w?.damage ?? hand!.damage) * (head ? 2.75 : 1)

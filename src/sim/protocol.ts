@@ -52,6 +52,7 @@ export function parsePacket(raw: string): ClientPacket | null {
           yaw: number(c.yaw, Math.PI * 2),
           stance: c.stance === 'crouch' || c.stance === 'prone' ? c.stance : 'stand',
           aim: !!c.aim,
+          third: c.third === true,
           fire: !!c.fire,
           sprint: !!c.sprint,
         },
