@@ -20,6 +20,10 @@ Open [localhost on port 3000](http://localhost:3000). Choose **Play solo** to st
 
 For a **single-file offline build**, run `npm run standalone` after `npm ci`. Open `portable/Greyhaven.html` in a browser that allows local HTML files. Audio, textures, fonts and the renderer are embedded. Saves depend on browser storage, so keep the file in the same folder and use the same browser profile. If local documents are blocked, run the server above.
 
+### Take a solo world with you
+
+Choose **Save & exit** from the pause menu. On the title screen, use the disk icon at the top right to open **Solo saves**. Select **Download** to save the survivor and island as a JSON file. In another browser or the offline copy, select **Choose file**, compare the two worlds and confirm the restore. Download your current world first if you want to keep both. Save files leave out your settings and multiplayer reconnect token.
+
 ## Your first five minutes
 
 1. Walk north to the travel bag by the red sedan. Search **both**. The sedan has five spare rounds, a camp axe, a bandage and water. Reload before you reach the first houses.

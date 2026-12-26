@@ -24,6 +24,7 @@
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "lucide": "^0.544.0",
     "three": "^0.180.0",
+    "valibot": "^1.6.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {

@@ -4,6 +4,7 @@ import {
   showHome,
   frame,
   networkMenu,
+  saveMenu,
   loading,
   settings,
   deathMenu,
@@ -13,7 +14,7 @@ import {
   display,
   newLife,
 } from './ui/menu.ts'
-import { defaults, getSave, prefs, savePrefs } from './client/preferences.ts'
+import { defaults, getSave, prefs, savePrefs, write, saveKey } from './client/preferences.ts'
 import { FieldAudio } from './client/audio.ts'
 import { Input } from './client/input.ts'
 import { Inventory } from './ui/inventory.ts'
@@ -23,8 +24,8 @@ import { deltaAngle, clamp } from './sim/math.ts'
 import { findTarget } from './sim/interact.ts'
 import { slots } from './sim/items.ts'
 import type { Item } from './sim/items.ts'
-import { CHAT_RANGE, isArmband } from './sim/state.ts'
-import type { Command } from './sim/state.ts'
+import { CHAT_RANGE, isArmband, climate } from './sim/state.ts'
+import type { Command, SavedWorld } from './sim/state.ts'
 import type { ActiveSession } from './client/session.ts'
 import { World } from './sim/world.ts'
 import type { Renderer } from './render/scene.ts'
@@ -40,6 +41,7 @@ type Page =
   | 'settings'
   | 'death'
   | 'multiplayer'
+  | 'saves'
   | 'reset'
   | 'error'
   | 'chat'
@@ -58,6 +60,7 @@ let lastFrame = performance.now(),
   lastFps = performance.now()
 let firstStorageWarning = true
 let nearbyChat = true
+let pendingBackup: SavedWorld | undefined
 const pack = new Inventory()
 const hud = new Hud()
 const modal = $('#modal')
@@ -68,6 +71,7 @@ const nextPaint = () =>
 showHome()
 
 function closeModal() {
+  pendingBackup = undefined
   modal.hidden = true
   modal.innerHTML = ''
   $('#chat')?.remove()
@@ -467,6 +471,55 @@ function packAction(name: string, target: HTMLElement) {
     }
   }
 }
+function downloadSolo() {
+  const data = getSave()
+  if (!data) return
+  const blob = new Blob([JSON.stringify(data)], { type: 'application/json' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = 'Greyhaven-Day-' + climate(data.time).day + '-' + Math.floor(data.time) + '.json'
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+}
+
+function openSaves() {
+  page = 'saves'
+  pendingBackup = undefined
+  saveMenu()
+  const picker = $<HTMLInputElement>('#backup-file')
+  const status = $('#save-status')
+  picker.onchange = async () => {
+    const file = picker.files?.[0]
+    if (!file) return
+    picker.value = ''
+    const pick = $<HTMLButtonElement>('[data-action="import"]')
+    pick.disabled = true
+    status.textContent = 'Checking file…'
+    try {
+      const { MAX_BACKUP_BYTES, readBackup } = await import('./client/backup.ts')
+      if (file.size > MAX_BACKUP_BYTES) {
+        status.textContent = 'Choose a Greyhaven solo save up to 2 MB.'
+        return
+      }
+      const source = await file.text()
+      // The player may have closed this panel or even started a new game.
+      if (!picker.isConnected) return
+      world ??= new World()
+      const result = readBackup(source, world)
+      if (!result) {
+        status.textContent = 'Incompatible solo save. Your current progress is unchanged.'
+        return
+      }
+      pendingBackup = result
+      saveMenu(result)
+    } catch {
+      status.textContent = 'Could not open this file. Your current progress is unchanged.'
+    } finally {
+      pick.disabled = false
+    }
+  }
+}
+
 async function full() {
   try {
     if (document.fullscreenElement) await document.exitFullscreen()
@@ -503,6 +556,26 @@ document.addEventListener('click', (e) => {
     case 'new':
       page = 'reset'
       newLife()
+      break
+    case 'saves':
+    case 'cancel-import':
+      if (!session) openSaves()
+      break
+    case 'export':
+      if (page === 'saves') downloadSolo()
+      break
+    case 'import':
+      if (page === 'saves') $('#backup-file')?.click()
+      break
+    case 'confirm-import':
+      if (page !== 'saves' || !pendingBackup) return
+      if (write(saveKey, pendingBackup)) {
+        goBack()
+        toast('Solo world restored', 'Save')
+      } else {
+        $('#save-status').textContent =
+          'Browser storage unavailable. Your current progress is unchanged.'
+      }
       break
     case 'online':
       page = 'multiplayer'

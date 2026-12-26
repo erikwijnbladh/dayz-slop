@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { SAVE_VERSION } from '../src/sim/state.ts'
 import { PROTOCOL } from '../src/sim/protocol.ts'
@@ -184,6 +184,47 @@ try {
   assert.equal(first.bag.rounds, 3)
   assert.equal(first.bag.water, before - 1)
   assert.equal(first.bag.empty, 1)
+  await click('saves')
+  await text('#modal', 'This browser')
+  await shot('saves')
+  const download = page.waitForEvent('download')
+  await click('export')
+  const file = await download
+  assert.match(file.suggestedFilename(), /^Greyhaven-Day-1-\d+\.json$/)
+  const path = await file.path()
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), solo)
+  const picker = page.locator('#backup-file')
+  await picker.setInputFiles({
+    name: 'invalid.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{}'),
+  })
+  await text('#save-status', 'Incompatible')
+  assert.deepEqual(await save(), solo)
+  await picker.setInputFiles(path)
+  await text('#modal', 'Replace save')
+  await shot('replace')
+  await click('cancel-import')
+  assert.deepEqual(await save(), solo)
+  const temp = new Game(new World(), true, undefined, 111)
+  temp.join('solo', 'New arrival')
+  await picker.setInputFiles({
+    name: 'other.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(temp.save())),
+  })
+  await text('#modal', 'New arrival')
+  assert.deepEqual(await save(), solo)
+  await click('confirm-import')
+  await menu()
+  assert.equal((await save()).hardcore, true)
+  await click('saves')
+  await picker.setInputFiles(path)
+  await text('#modal', 'Replace save')
+  await click('confirm-import')
+  await menu()
+  assert.deepEqual(await save(), solo)
+  console.log('Passed solo file download, rejecting bad data, cancellation and restoring a valid save')
   await page.reload()
   await menu()
   await text('[data-action="solo"]', 'Continue')

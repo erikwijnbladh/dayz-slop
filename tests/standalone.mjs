@@ -34,7 +34,7 @@ try {
   if (url.startsWith('http:'))
     await page.route(url, (r) => r.fulfill({ path, contentType: 'text/html; charset=utf-8' }))
   page.on('request', (req) => {
-    if (!req.url().startsWith('data:') && req.url() !== url)
+    if (!req.url().startsWith('data:') && !req.url().startsWith('blob:') && req.url() !== url)
       errors.push('External resource ' + req.url().slice(0, 200))
   })
   const click = (name) =>
@@ -72,7 +72,20 @@ try {
   await page.waitForFunction(() => document.querySelector('#condition').textContent.includes('Light on'))
   await hit('p')
   await click('exit')
-  assert.ok((await save()).players[0].light)
+  const first = await save()
+  assert.ok(first.players[0].light)
+  await click('saves')
+  const downloaded = page.waitForEvent('download')
+  await click('export')
+  const file = await downloaded
+  await page.evaluate((k) => localStorage.removeItem('greyhaven.solo.v' + k), SAVE_VERSION)
+  await page.reload()
+  await wait('#front nav')
+  await click('saves')
+  await page.locator('#backup-file').setInputFiles(await file.path())
+  await wait('[data-action="confirm-import"]')
+  await click('confirm-import')
+  assert.deepEqual(await save(), first)
   await page.reload()
   await wait('#front nav')
   assert.match(await page.locator('[data-action="solo"]').textContent(), /Continue/)
@@ -86,7 +99,9 @@ try {
   await wait('#weapon .gun-name')
   assert.equal((await save()).players[0].gun, 'hands')
   assert.deepEqual(errors, [])
-  console.log('Offline launch, graphics, save and reload, hardcore and file isolation passed')
+  console.log(
+    'Offline launch, graphics, save, backup, restore, reload, hardcore and file isolation passed',
+  )
 } finally {
   await browser.close()
 }

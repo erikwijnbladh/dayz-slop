@@ -34,6 +34,7 @@ The following source textures and sky panorama are from [Poly Haven](https://pol
 - Lucide icons, ISC license and portions under the MIT license
 - Anton, Barlow Condensed, IBM Plex Sans and IBM Plex Mono via Fontsource, SIL Open Font License 1.1
 - ws, MIT license
+- Valibot, MIT license
 
 The coastline, settlements, game systems, characters and props are original. No game files from other games are required.
 

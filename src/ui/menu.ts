@@ -1,7 +1,7 @@
 import { $, button, escapeText, icon, key } from './icons.ts'
 import type { Icon } from './icons.ts'
 import { armbands, CHAT_RANGE, climate, elapsed } from '../sim/state.ts'
-import type { View } from '../sim/state.ts'
+import type { SavedWorld, View } from '../sim/state.ts'
 import { getSave, prefs } from '../client/preferences.ts'
 import { localDistrict } from '../sim/terrain.ts'
 import { standalone } from '../client/assets.ts'
@@ -44,6 +44,7 @@ export function utilities() {
   const u = $('#utility')
   if (!u) return
   u.innerHTML = `
+  <button class="icon-button" data-action="saves" title="Solo saves" aria-label="Solo saves">${icon('Save')}</button>
   <button class="icon-button" data-action="mute" title="${prefs.muted ? 'Unmute' : 'Mute'}" aria-label="${prefs.muted ? 'Unmute' : 'Mute'}">${icon(prefs.muted ? 'VolumeX' : 'Volume2')}</button>
   <button class="icon-button" data-action="full" title="Toggle fullscreen" aria-label="Toggle fullscreen">${icon(document.fullscreenElement ? 'Minimize' : 'Maximize')}</button>`
 }
@@ -66,6 +67,36 @@ export function frame(title: string, glyph: Icon, content: string, extra = '', c
        ${close ? `<button class="icon-button" aria-label="Close" data-action="back">${icon('X')}</button>` : ''}</header>
       <div class="panel-body">${content}</div>
     </section>`
+}
+function describeSave(source: string, data?: SavedWorld) {
+  if (!data)
+    return `<div class="session-box"><div class="eyebrow">${source}</div>
+    <h3>No solo survivor</h3><p>Start a new game or load a backup.</p></div>`
+  const p = data.players[0]
+  const date = climate(data.time)
+  return `<div class="session-box">
+    <div class="eyebrow">${source} · ${data.hardcore ? 'Hardcore' : 'Standard'}</div>
+    <h3>${localDistrict(p.x, p.z)?.name ?? 'Wilderness'} · Day ${date.day}</h3>
+    <p>${escapeText(p.name)} · ${p.hp > 0 ? Math.ceil(p.hp) + '% health' : 'Fallen'} · ${elapsed(p.age)}</p>
+    </div>`
+}
+export function saveMenu(incoming?: SavedWorld) {
+  const local = getSave()
+  const review = incoming ? describeSave('From file', incoming) : ''
+  frame(
+    incoming ? 'Restore save' : 'Solo saves',
+    'Save',
+    describeSave('This browser', local) +
+      review +
+      (incoming
+        ? `<p>${local ? 'Restoring replaces the current solo world in this browser.' : 'Restore this solo world in this browser?'} Multiplayer progress is separate.</p>
+          <div class="actions">${button('confirm-import', local ? 'Replace save' : 'Restore', 'Upload', 'primary')}${button('cancel-import', 'Cancel')}</div>`
+        : `<p>Move your solo world between devices or keep a backup. Your settings and multiplayer access stay here.</p>
+          <div class="actions">${local ? button('export', 'Download', 'Download', 'primary') : ''}${button('import', 'Choose file', 'Upload', local ? '' : 'primary')}</div>
+          <input type="file" id="backup-file" accept=".json,application/json" hidden>`) +
+      '<p class="note" role="status" id="save-status"></p>',
+    'compact save-menu' + (incoming ? ' compare' : ''),
+  )
 }
 export function networkMenu() {
   frame(
@@ -262,7 +293,7 @@ export function guide() {
       <h4>The last relay · Optional</h4>
       <p>Survive for as long as you can. For extra supplies, find the battery in the port warehouse and the tuning coil in the fort barracks. Install both at Skarn. Stay on foot within 45 m for 45 seconds. Watch for a parachute above the drop zone. Anyone can loot the relief supplies.</p>
       <h4>Saving</h4>
-      <p>Solo play saves to this browser. ${standalone ? 'Keep the game file in the same folder to preserve your save.' : 'Multiplayer saves on the host.'} Dying leaves your equipment where you fell. Fresh supplies return to unattended containers after seven minutes. Stashes keep only what you leave inside.</p>
+      <p>Solo play saves to this browser. Use the disk icon on the title screen to download a backup or restore a save. ${standalone ? 'Keep the game file in the same folder to preserve your save.' : 'Multiplayer saves on the host.'} Dying leaves your equipment where you fell. Fresh supplies return to unattended containers after seven minutes. Stashes keep only what you leave inside.</p>
     </div>
     <div class="actions">${button('back', 'Back', 'ArrowLeft')}</div>`,
     'manual',

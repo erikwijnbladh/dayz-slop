@@ -1,5 +1,8 @@
 import {
   createElement,
+  Save,
+  Download,
+  Upload,
   RadioTower,
   Radio,
   Play,
@@ -96,6 +99,9 @@ import {
   Flag,
 } from 'lucide'
 const icons = {
+  Save,
+  Download,
+  Upload,
   RadioTower,
   Radio,
   Play,

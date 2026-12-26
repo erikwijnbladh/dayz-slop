@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { Weapon, Item } from '../src/sim/items.ts'
 import type { Command } from '../src/sim/state.ts'
 import type { Point } from '../src/sim/math.ts'
+import { readBackup } from '../src/client/backup.ts'
 import { Game } from '../src/sim/game.ts'
 import { World, relay, dropZone } from '../src/sim/world.ts'
 import { distance, bearing } from '../src/sim/math.ts'
@@ -12,7 +13,7 @@ import { isGun, guns } from '../src/sim/items.ts'
 
 // These routes exercise the real 30 Hz world from spawn using known paths.
 // The script aims accurately and knows the map. It never moves the character
-// directly, grant items, reset vitals, change the clock or remove threats.
+// directly, grants items, resets vitals, changes the clock or removes threats.
 function survivor(hardcore: boolean) {
   const w = new World()
   const g = new Game(w, hardcore, undefined, 974)
@@ -120,7 +121,7 @@ function survivor(hardcore: boolean) {
 }
 
 test('walk from the coast to both components, defend Skarn and loot the relief drop', () => {
-  const { g, p, look, interact, tick, walk, take, door, path, equip, command } = survivor(false)
+  const { w, g, p, look, interact, tick, walk, take, door, path, equip, command } = survivor(false)
   // Collect food and an axe near Brannvik. Follow the road east.
   walk(0, 529)
   take(119)
@@ -204,12 +205,14 @@ test('walk from the coast to both components, defend Skarn and loot the relief d
   interact('relay')
   interact('relay')
   if (!g.signal.end) throw Error('relay offline')
+  assert.deepEqual(readBackup(JSON.stringify(g.save()), w), JSON.parse(JSON.stringify(g.save())))
   for (let i = 0; i < 30 * 68; i++) tick()
   if (!g.signal.online) throw Error('defence failed')
   walk(dropZone.x, dropZone.z, 1.75)
 
   const drop = g.caches.find((c) => c.model === 'airdrop')
   assert.ok(drop?.lands && drop.lands < g.time)
+  assert.ok(readBackup(JSON.stringify(g.save()), w))
   const before = p.bag.nato ?? 0
   take(drop.id)
   assert.equal(p.bag.nato, before + 60)
@@ -315,5 +318,6 @@ test('survive an entire day from an unarmed start without activating the relay',
   assert.ok(p.thirst > 0 && p.hunger > 0 && p.heat > 0)
   assert.equal(p.bag.fish, undefined)
   assert.equal(climate(g.time).day, 2)
+  assert.ok(readBackup(JSON.stringify(g.save()), w))
   assert.deepEqual(g.signal, { cell: false, coil: false, end: 0, online: false })
 })

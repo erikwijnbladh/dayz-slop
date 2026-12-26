@@ -534,6 +534,52 @@ p + p {
   background: #0e1512aa;
   border: 1px solid var(--hair);
 }
+.save-menu .panel-body > * + * {
+  margin-top: 16px;
+}
+.save-menu .session-box p {
+  overflow-wrap: anywhere;
+}
+.save-menu .eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+.save-menu .actions button {
+  flex: auto;
+  padding-inline: 14px;
+}
+.save-menu #save-status {
+  color: var(--bright);
+}
+.save-menu #save-status:empty {
+  display: none;
+}
+@media (min-width: 610px) and (max-height: 570px) {
+  .save-menu.compare .panel {
+    width: min(660px, 100%);
+  }
+  .save-menu.compare .panel-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .save-menu.compare .panel-body > * {
+    margin: 0;
+  }
+  .save-menu.compare .session-box {
+    padding: 10px 12px;
+  }
+  .save-menu.compare .panel-body > :is(p, .actions) {
+    grid-column: 1 / -1;
+  }
+  .save-menu.compare .session-box h3 {
+    font-size: 21px;
+    margin-top: 7px;
+  }
+  .save-menu.compare p {
+    font-size: 13px;
+  }
+}
 .choice {
   margin-top: 15px;
 }
